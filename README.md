@@ -92,3 +92,19 @@ This is an **educational / assessment simulation**. Always follow current HSE gu
 ## Licence
 
 Educational use. HSE publication names are referenced for training alignment only; no HSE endorsement is claimed.
+
+## Android & iOS
+
+Capacitor hybrid builds ship the same training game offline on tablets and phones.
+
+| | |
+| --- | --- |
+| **Android APK** | `releases/SMSTS-CDM-Planner-debug.apk` — rebuild with `npm run apk:debug` |
+| **iOS** | `ios/` Xcode project — open on a **Mac**, sign, archive to IPA |
+| **Docs** | [MOBILE.md](./MOBILE.md) |
+
+```bash
+npm run build:mobile   # static SPA → mobile-www/
+npm run cap:sync       # copy into android/ + ios/
+npm run apk:debug      # Gradle debug APK → releases/
+```

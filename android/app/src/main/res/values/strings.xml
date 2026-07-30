@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SMSTS CDM Planner</string>
+    <string name="title_activity_main">SMSTS CDM Planner</string>
+    <string name="package_name">uk.co.smsts.cppplanner</string>
+    <string name="custom_url_scheme">uk.co.smsts.cppplanner</string>
+</resources>

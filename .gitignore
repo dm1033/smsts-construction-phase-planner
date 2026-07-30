@@ -27,3 +27,25 @@ startup.sh
 screenshots/
 artifacts/
 attachments/
+
+# Mobile build toolchains (portable SDK/JDK — too large)
+.jdk-21/
+.android-sdk/
+mobile-www/
+
+# Android local / build
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/**/capture/
+*.jks
+*.keystore
+
+# iOS local / build
+ios/App/Pods/
+ios/App/build/
+ios/DerivedData/
+ios/App/App/public/
+**/xcuserdata/
