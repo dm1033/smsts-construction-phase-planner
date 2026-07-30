@@ -1,0 +1,64 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  --color-bg: #0a0b0d;
+  --color-surface: #12141a;
+  --color-surface-2: #1a1d26;
+  --color-surface-3: #232833;
+  --color-fg: #eef0f4;
+  --color-muted: #9aa3b2;
+  --color-subtle: #6b7385;
+  --color-border: #2a3040;
+  --color-border-strong: #3d465c;
+  --color-primary: #5b8def;
+  --color-primary-fg: #0a0b0d;
+  --color-accent: #3d9b7a;
+  --color-accent-fg: #0a0b0d;
+  --color-warn: #c9a227;
+  --color-danger: #d45d5d;
+  --color-success: #3d9b7a;
+  --color-info: #5b8def;
+  --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.5;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
