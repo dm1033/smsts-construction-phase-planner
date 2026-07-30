@@ -22,7 +22,7 @@ This repo is configured for **Netlify** via [`netlify.toml`](./netlify.toml).
 ### One-click / UI
 
 1. [Netlify](https://app.netlify.com) → **Add new site** → **Import an existing project**
-2. Connect GitHub → select **`dm1033/SMSTS-CPP-Educational-Game`**
+2. Connect GitHub → select **`dm1033/smsts-construction-phase-planner`**
 3. Build settings are read from `netlify.toml`:
    - **Build command:** `npm run build`
    - **Publish directory:** `dist`

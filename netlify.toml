@@ -1,5 +1,5 @@
 # Netlify deploy config — SMSTS CDM 2015 Construction Phase Planner
-# https://github.com/dm1033/SMSTS-CPP-Educational-Game
+# https://github.com/dm1033/smsts-construction-phase-planner
 
 [build]
   command = "npm run build"
