@@ -24,7 +24,7 @@ This repo is configured for **Netlify** via [`netlify.toml`](./netlify.toml).
 1. [Netlify](https://app.netlify.com) → **Add new site** → **Import an existing project**
 2. Connect GitHub → select **`dm1033/smsts-construction-phase-planner`**
 3. Build settings are read from `netlify.toml`:
-   - **Build command:** `npm run build`
+   - **Build command:** `npm run build:netlify`
    - **Publish directory:** `dist`
    - **Node:** 22
 4. Deploy site
@@ -33,7 +33,7 @@ This repo is configured for **Netlify** via [`netlify.toml`](./netlify.toml).
 
 ```bash
 npm install
-npm run build          # Netlify CI also sets NITRO_PRESET=netlify
+npm run build:netlify   # Netlify CI sets NITRO_PRESET=netlify
 npx netlify deploy --prod --dir=dist
 ```
 
@@ -46,12 +46,24 @@ npx netlify deploy --build --prod
 
 No environment variables are required for the core training game (client-side state + localStorage).
 
+### Build speed (Netlify)
+
+| Optimisation | Effect |
+| --- | --- |
+| `build:netlify` | Vite/Nitro only — skips DB migrate |
+| `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` | Avoids multi‑hundred‑MB browser download |
+| `.npmrc` prefer-offline / no audit/fund | Faster `npm ci` |
+| Vite `sourcemap: false` + no size report | Shorter compile step |
+| Lockfile committed | Deterministic, cache-friendly installs |
+
+First build is cold (full install). Subsequent deploys reuse Netlify’s npm cache.
+
 ## Local development
 
 ```bash
 npm install
 npm run dev      # http://localhost:8080
-npm run build    # production build
+npm run build    # production build (+ optional migrate)
 npm run typecheck
 ```
 

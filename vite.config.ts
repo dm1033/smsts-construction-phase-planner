@@ -138,6 +138,20 @@ export default defineConfig(({ command }) => ({
     strictPort: true,
   },
   resolve: { tsconfigPaths: true },
+  // Faster production builds on Netlify CI
+  build: {
+    sourcemap: false,
+    reportCompressedSize: false,
+    cssMinify: true,
+    target: "es2022",
+    // esbuild minify is default and faster than terser
+    chunkSizeWarningLimit: 1200,
+  },
+  esbuild: {
+    legalComments: "none",
+    // Drop debug noise in production client bundles
+    drop: command === "build" ? ["debugger"] : [],
+  },
   plugins: [
     pgliteBootstrapPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.

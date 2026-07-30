@@ -1,0 +1,16 @@
+# Shrink deploy context upload (clone is git-based; still helps some paths)
+node_modules
+dist
+.vercel
+.output
+.nitro
+.tanstack
+.netlify
+screenshots
+artifacts
+attachments
+*.log
+.git
+coverage
+playwright-report
+test-results

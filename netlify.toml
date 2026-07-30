@@ -1,18 +1,37 @@
-# Netlify deploy config — SMSTS CDM 2015 Construction Phase Planner
+# Netlify deploy — SMSTS CDM 2015 Construction Phase Planner
 # https://github.com/dm1033/smsts-construction-phase-planner
+#
+# Build-speed notes:
+# - Prefer offline npm + skip browser binary downloads
+# - build:netlify = vite/nitro only (no DB migrate)
+# - Vite: no sourcemaps, no gzip size report (see vite.config.ts)
 
 [build]
-  command = "npm run build"
+  command = "npm run build:netlify"
   publish = "dist"
+  # Skip rebuild when only docs/config noise changed (optional safety)
+  # ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':!README.md' ':!*.md'"
 
 [build.environment]
   NODE_VERSION = "22"
-  NPM_FLAGS = "--legacy-peer-deps"
-  # Forces Nitro netlify preset (see vite.config.ts)
+  # Faster, quieter installs
+  NPM_CONFIG_FUND = "false"
+  NPM_CONFIG_AUDIT = "false"
+  NPM_CONFIG_PROGRESS = "false"
+  NPM_CONFIG_UPDATE_NOTIFIER = "false"
+  NPM_CONFIG_PREFER_OFFLINE = "true"
+  # Skip heavy optional browser downloads (Playwright is dev-only QA)
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
+  PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "1"
+  CYPRESS_INSTALL_BINARY = "0"
+  PUPPETEER_SKIP_DOWNLOAD = "1"
+  PUPPETEER_SKIP_CHROMIUM_DOWNLOAD = "1"
+  HUSKY = "0"
+  # Nitro Netlify preset (see vite.config.ts)
   NITRO_PRESET = "netlify"
+  NODE_OPTIONS = "--max-old-space-size=4096"
 
-# SPA / SSR fallback is handled by the Nitro Netlify function.
-# Keep asset caching aggressive; HTML short.
+# CDN headers (runtime — zero build cost)
 [[headers]]
   for = "/assets/*"
   [headers.values]
@@ -25,7 +44,6 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
 
-# Optional: Netlify Dev local
 [dev]
   command = "npm run dev"
   targetPort = 8080
