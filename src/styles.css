@@ -1,30 +1,36 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* Bright “site city-builder” system — original, not EA SimCity */
 @theme {
-  --color-bg: #0a0b0d;
-  --color-surface: #12141a;
-  --color-surface-2: #1a1d26;
-  --color-surface-3: #232833;
-  --color-fg: #eef0f4;
-  --color-muted: #9aa3b2;
-  --color-subtle: #6b7385;
-  --color-border: #2a3040;
-  --color-border-strong: #3d465c;
-  --color-primary: #5b8def;
-  --color-primary-fg: #0a0b0d;
-  --color-accent: #3d9b7a;
-  --color-accent-fg: #0a0b0d;
-  --color-warn: #c9a227;
-  --color-danger: #d45d5d;
-  --color-success: #3d9b7a;
-  --color-info: #5b8def;
-  --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --color-bg: #e8f4fc;
+  --color-surface: #ffffff;
+  --color-surface-2: #f0f7fc;
+  --color-surface-3: #dceaf5;
+  --color-fg: #0f2744;
+  --color-muted: #4a6a88;
+  --color-subtle: #7a96b0;
+  --color-border: #c5d9eb;
+  --color-border-strong: #9bb8d4;
+  --color-primary: #1d8f6a;
+  --color-primary-fg: #ffffff;
+  --color-accent: #f5a623;
+  --color-accent-fg: #1a1200;
+  --color-warn: #e89b0c;
+  --color-danger: #e04b4b;
+  --color-success: #1d8f6a;
+  --color-info: #2b7fd4;
+  --color-sky: #7ec8f0;
+  --color-grass: #7bc96f;
+  --color-earth: #c4a574;
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
   --radius-xl: 1.25rem;
+  --shadow-card: 0 4px 20px rgba(15, 39, 68, 0.08);
+  --shadow-float: 0 8px 32px rgba(15, 39, 68, 0.12);
 }
 
 @layer base {
@@ -38,7 +44,9 @@
   }
   body {
     margin: 0;
-    background: var(--color-bg);
+    background:
+      radial-gradient(ellipse 120% 80% at 50% -20%, #b8e0f8 0%, transparent 55%),
+      linear-gradient(180deg, #d4eefc 0%, var(--color-bg) 40%, #e2f0d8 100%);
     color: var(--color-fg);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
@@ -51,6 +59,18 @@
   button:disabled {
     cursor: not-allowed;
     opacity: 0.55;
+  }
+}
+
+@layer utilities {
+  .card-elevated {
+    box-shadow: var(--shadow-card);
+  }
+  .card-float {
+    box-shadow: var(--shadow-float);
+  }
+  .sky-band {
+    background: linear-gradient(180deg, #8ed0f5 0%, #b8e4fa 45%, #e8f4fc 100%);
   }
 }
 

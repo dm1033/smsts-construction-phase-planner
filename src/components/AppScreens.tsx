@@ -17,13 +17,12 @@ import {
 } from "@/components/PhasePanels";
 import {
   Building2,
-  Clock,
   HardHat,
   Map,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Timer,
-  X,
 } from "lucide-react";
 
 export function AppRoot() {
@@ -40,26 +39,27 @@ function HomeScreen() {
   const setDemoMode = useGameStore((s) => s.setDemoMode);
 
   return (
-    <div className="min-h-dvh bg-bg">
-      <header className="border-b border-border">
-        <div className="mx-auto max-w-6xl px-4 py-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div className="min-h-dvh">
+      <header className="sky-band border-b border-border/60">
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:py-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-primary text-sm font-medium mb-2">
+            <div className="inline-flex items-center gap-2 rounded-full bg-surface/90 border border-border px-3 py-1 text-primary text-sm font-semibold mb-3 card-elevated">
               <HardHat className="size-4" />
               CDM 2015 · Construction Phase Planner
             </div>
-            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-fg">
-              Site planning simulator
+            <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-fg">
+              Plan the site.{" "}
+              <span className="text-primary">Pass the phase.</span>
             </h1>
-            <p className="mt-2 max-w-2xl text-muted text-sm sm:text-base leading-relaxed">
-              Act as Principal Contractor. Plan the construction phase across
-              three scenarios: establish the site, produce RAMS, lay out Part 4
-              (Regs 16–35) requirements, and respond to two random emergencies.
-              Pass mark 80%.
+            <p className="mt-3 max-w-2xl text-muted text-sm sm:text-base leading-relaxed">
+              Bright, visual site-planning for SMSTS courses. Replace paper
+              sketches with a scored online Construction Phase Plan exercise —
+              establishment, RAMS, Part 4 layout and emergencies. Pass mark{" "}
+              <strong className="text-fg">80%</strong>.
             </p>
           </div>
           <div className="flex flex-col items-start sm:items-end gap-2">
-            <label className="flex items-center gap-2 text-sm text-muted min-h-11">
+            <label className="flex items-center gap-2 text-sm text-fg min-h-11 bg-surface/90 border border-border rounded-[var(--radius-md)] px-3 card-elevated">
               <input
                 type="checkbox"
                 checked={demoMode}
@@ -67,7 +67,7 @@ function HomeScreen() {
               />
               Training timer ({demoMode ? "45 min" : "4 hours"})
             </label>
-            <Badge tone="info">UK · CITB-aligned training tool</Badge>
+            <Badge tone="info">UK · CITB SMSTS-ready product</Badge>
           </div>
         </div>
       </header>
@@ -77,13 +77,13 @@ function HomeScreen() {
           {[
             {
               icon: Map,
-              t: "SimCity-style 2D plan",
-              d: "Place welfare, perimeter, traffic routes, Temporary Works and emergency arrangements on a constraint map.",
+              t: "Visual site plan",
+              d: "Place welfare, perimeter, traffic and Temporary Works on a bright constraint map — clearer than flipcharts.",
             },
             {
               icon: ShieldCheck,
               t: "CDM Part 4 + RAMS",
-              d: "Live Regs 16–35 checklist, hierarchy of controls, BS 5975 Temporary Works awareness and written justifications.",
+              d: "Live Regs 16–35 checklist, hierarchy of controls, BS 5975 TW awareness and written justifications.",
             },
             {
               icon: Timer,
@@ -91,29 +91,53 @@ function HomeScreen() {
               d: "Two injected events, scored response, debrief with gap analysis against specific regulations.",
             },
           ].map((f) => (
-            <Card key={f.t} className="p-4">
-              <f.icon className="size-5 text-primary mb-2" />
-              <div className="font-medium text-fg">{f.t}</div>
+            <Card
+              key={f.t}
+              className="p-4 hover:border-primary/40 transition-colors"
+            >
+              <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-3">
+                <f.icon className="size-5" />
+              </div>
+              <div className="font-semibold text-fg">{f.t}</div>
               <p className="text-sm text-muted mt-1 leading-relaxed">{f.d}</p>
             </Card>
           ))}
         </section>
 
         <section>
-          <h2 className="text-lg font-semibold text-fg mb-3">
-            Select a construction scenario
-          </h2>
+          <div className="flex items-center gap-2 mb-3">
+            <Sparkles className="size-5 text-accent" />
+            <h2 className="text-lg font-bold text-fg">
+              Select a construction scenario
+            </h2>
+          </div>
           <div className="grid md:grid-cols-3 gap-4">
-            {SCENARIOS.map((s) => (
-              <Card key={s.id} className="flex flex-col p-5">
-                <div className="flex items-center gap-2 text-xs text-subtle mb-2">
+            {SCENARIOS.map((s, i) => (
+              <Card
+                key={s.id}
+                className="flex flex-col p-5 overflow-hidden relative border-2 hover:border-primary/50 transition-colors"
+              >
+                <div
+                  className="absolute inset-x-0 top-0 h-1.5"
+                  style={{
+                    background:
+                      i === 0
+                        ? "linear-gradient(90deg,#1d8f6a,#7bc96f)"
+                        : i === 1
+                          ? "linear-gradient(90deg,#2b7fd4,#7ec8f0)"
+                          : "linear-gradient(90deg,#f5a623,#f6d365)",
+                  }}
+                />
+                <div className="flex items-center gap-2 text-xs text-subtle mb-2 mt-1">
                   <Building2 className="size-3.5" />
                   Focus regs {s.focusRegs.join(", ")}
                 </div>
-                <h3 className="text-lg font-semibold text-fg leading-snug">
+                <h3 className="text-lg font-bold text-fg leading-snug">
                   {s.title}
                 </h3>
-                <p className="text-sm text-primary/90 mt-0.5">{s.subtitle}</p>
+                <p className="text-sm text-primary font-medium mt-0.5">
+                  {s.subtitle}
+                </p>
                 <p className="text-sm text-muted mt-3 flex-1 leading-relaxed">
                   {s.description}
                 </p>
@@ -133,7 +157,7 @@ function HomeScreen() {
           </div>
         </section>
 
-        <section className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 text-sm text-muted leading-relaxed">
+        <section className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 text-sm text-muted leading-relaxed card-elevated">
           <strong className="text-fg">Dutyholder role:</strong> You are the
           Principal Contractor under CDM 2015. Plan, manage, monitor and
           coordinate the construction phase so far as is reasonably practicable
@@ -149,85 +173,60 @@ function HomeScreen() {
 function BriefingScreen() {
   const scenarioId = useGameStore((s) => s.scenarioId);
   const setScreen = useGameStore((s) => s.setScreen);
-  const durationMs = useGameStore((s) => s.durationMs);
   if (!scenarioId) return null;
   const scenario = getScenario(scenarioId);
 
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className="min-h-dvh">
       <div className="mx-auto max-w-3xl px-4 py-10">
-        <Button variant="ghost" size="sm" onClick={() => setScreen("home")}>
-          All scenarios
+        <Button variant="ghost" className="mb-4" onClick={() => setScreen("home")}>
+          ← Scenarios
         </Button>
-        <h1 className="mt-4 text-3xl font-semibold text-fg tracking-tight">
-          {scenario.title}
-        </h1>
-        <p className="text-muted mt-2 leading-relaxed">{scenario.description}</p>
+        <Card className="p-6 sm:p-8">
+          <div className="text-xs font-semibold uppercase tracking-wide text-primary mb-2">
+            Pre-construction briefing
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-fg">
+            {scenario.title}
+          </h1>
+          <p className="mt-1 text-muted">{scenario.subtitle}</p>
+          <p className="mt-4 text-sm text-fg leading-relaxed">
+            {scenario.description}
+          </p>
 
-        <Card className="mt-6 space-y-4">
-          <div>
-            <h2 className="font-medium text-fg">Your legal duties (summary)</h2>
-            <ul className="mt-2 space-y-1.5 text-sm text-muted list-disc pl-5">
-              <li>
-                Prepare and update the Construction Phase Plan (Regulation 12)
+          <h2 className="mt-6 text-sm font-bold text-fg">
+            Site constraints (from PCI)
+          </h2>
+          <ul className="mt-2 space-y-2">
+            {scenario.constraints.map((c) => (
+              <li
+                key={c}
+                className="text-sm text-muted flex gap-2 rounded-lg bg-surface-2 border border-border px-3 py-2"
+              >
+                <span className="text-primary font-bold">·</span>
+                <span>{c}</span>
               </li>
-              <li>
-                Plan, manage, monitor and coordinate the construction phase
-                (Regulation 13)
+            ))}
+          </ul>
+
+          <h2 className="mt-6 text-sm font-bold text-fg">
+            Assessment structure
+          </h2>
+          <ol className="mt-2 space-y-2 list-decimal list-inside text-sm text-muted">
+            {PHASES.map((p) => (
+              <li key={p.id}>
+                <span className="text-fg font-medium">{p.title}</span> —{" "}
+                {p.objective}
               </li>
-              <li>
-                Ensure the site complies with Part 4 general requirements
-                (Regulations 16–35)
-              </li>
-              <li>Provide suitable welfare; prevent unauthorised access</li>
-              <li>Consult and engage with workers; coordinate contractors</li>
-            </ul>
-          </div>
-          <div>
-            <h2 className="font-medium text-fg">Four phases</h2>
-            <ol className="mt-2 space-y-2 text-sm text-muted">
-              {PHASES.map((p) => (
-                <li key={p.id}>
-                  <span className="text-fg font-medium">
-                    Phase {p.id}: {p.title}
-                  </span>
-                  — {p.objective}
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-4 text-sm">
-            <div>
-              <div className="text-xs text-subtle mb-1">Site constraints</div>
-              <ul className="space-y-1 text-muted">
-                {scenario.constraints.map((c) => (
-                  <li key={c}>· {c}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <div className="text-xs text-subtle mb-1">Residual design risks</div>
-              <ul className="space-y-1 text-muted">
-                {scenario.residualRisks.map((c) => (
-                  <li key={c}>· {c}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
-            <Badge tone="info">Peak workforce {scenario.peakWorkforce}</Badge>
-            <Badge tone="warn">
-              <Clock className="size-3" /> {formatTime(durationMs)} session
-            </Badge>
-            <Badge tone="danger">2 random emergencies</Badge>
-            <Badge tone="success">Pass ≥ 80%</Badge>
-          </div>
-          <div className="flex gap-2 pt-2">
-            <Button variant="secondary" onClick={() => setScreen("home")}>
-              Cancel
+            ))}
+          </ol>
+
+          <div className="mt-8 flex flex-col sm:flex-row gap-3">
+            <Button size="lg" onClick={() => beginPlay()}>
+              Enter site · start clock
             </Button>
-            <Button className="flex-1" onClick={() => beginPlay()}>
-              Start construction phase planning
+            <Button size="lg" variant="secondary" onClick={() => setScreen("home")}>
+              Cancel
             </Button>
           </div>
         </Card>
@@ -241,23 +240,13 @@ function ToastBanner() {
   const setToast = useGameStore((s) => s.setToast);
   useEffect(() => {
     if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), 5000);
-    return () => clearTimeout(id);
+    const t = window.setTimeout(() => setToast(null), 4200);
+    return () => clearTimeout(t);
   }, [toast, setToast]);
   if (!toast) return null;
   return (
-    <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 max-w-lg w-[calc(100%-2rem)]">
-      <div className="rounded-[var(--radius-lg)] border border-primary/40 bg-surface-2 px-4 py-3 shadow-lg flex items-start gap-3 text-sm text-fg">
-        <span className="flex-1 leading-relaxed">{toast}</span>
-        <button
-          type="button"
-          className="text-muted hover:text-fg shrink-0"
-          onClick={() => setToast(null)}
-          aria-label="Dismiss"
-        >
-          <X className="size-4" />
-        </button>
-      </div>
+    <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 max-w-md w-[calc(100%-2rem)] rounded-[var(--radius-lg)] border border-border bg-fg text-primary-fg px-4 py-3 text-sm shadow-lg">
+      {toast}
     </div>
   );
 }
@@ -288,19 +277,19 @@ function PlayScreen() {
   const urgent = rem < 5 * 60 * 1000;
 
   return (
-    <div className="min-h-dvh bg-bg flex flex-col">
-      <header className="border-b border-border bg-surface/80 backdrop-blur sticky top-0 z-20">
+    <div className="min-h-dvh flex flex-col">
+      <header className="border-b border-border bg-surface/95 backdrop-blur sticky top-0 z-20 card-elevated">
         <div className="mx-auto max-w-[1400px] px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="min-w-0 flex-1">
             <div className="text-xs text-subtle truncate">
               Principal Contractor · {scenario.title}
             </div>
-            <div className="font-medium text-fg text-sm sm:text-base truncate">
+            <div className="font-semibold text-fg text-sm sm:text-base truncate">
               {phaseMeta.title}
             </div>
           </div>
           <div
-            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 tabular-nums text-sm font-medium ${
+            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 tabular-nums text-sm font-semibold ${
               urgent
                 ? "border-danger/40 bg-danger/10 text-danger"
                 : "border-border bg-surface-2 text-fg"
@@ -324,7 +313,7 @@ function PlayScreen() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1400px] px-3 sm:px-4 py-4 flex-1 flex flex-col min-h-0">
+      <main className="flex-1 mx-auto w-full max-w-[1400px] px-3 sm:px-4 py-3 flex flex-col min-h-0">
         {phase === 1 && <Phase1Panel scenario={scenario} />}
         {phase === 2 && <Phase2Panel scenario={scenario} />}
         {phase === 3 && <Phase3Panel scenario={scenario} />}
@@ -337,9 +326,10 @@ function PlayScreen() {
 
 function ReportScreen() {
   const score = useGameStore((s) => s.score);
-  const scenarioId = useGameStore((s) => s.scenarioId);
-  const reset = useGameStore((s) => s.reset);
   const setScreen = useGameStore((s) => s.setScreen);
+  const reset = useGameStore((s) => s.reset);
+  const scenarioId = useGameStore((s) => s.scenarioId);
+
   if (!score || !scenarioId) {
     return (
       <div className="min-h-dvh grid place-items-center">
@@ -347,9 +337,9 @@ function ReportScreen() {
       </div>
     );
   }
-  const scenario = getScenario(scenarioId);
 
-  const bars = [
+  const scenario = getScenario(scenarioId);
+  const rows = [
     { label: "Layout / Part 4", v: score.layout, max: score.layoutMax },
     { label: "RAMS quality", v: score.rams, max: score.ramsMax },
     {
@@ -366,48 +356,41 @@ function ReportScreen() {
   ];
 
   return (
-    <div className="min-h-dvh bg-bg">
-      <div className="mx-auto max-w-3xl px-4 py-10">
-        <div className="text-sm text-subtle">
-          Assessment report · {scenario.title}
-        </div>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-fg">
-          {score.pass ? "Pass" : "Not yet competent"} · {score.total}%
-        </h1>
-        <p className="text-muted mt-2 text-sm">
-          Pass mark 80%. Scores prioritise safety, Part 4 compliance, hierarchy
-          of controls and justified residual-risk management.
-        </p>
-
-        <Card className="mt-6 space-y-4">
-          <div className="flex items-center gap-3">
+    <div className="min-h-dvh py-8 px-4">
+      <div className="mx-auto max-w-3xl">
+        <Card className="p-6 sm:p-8 text-center">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+            Assessment result · {scenario.title}
+          </div>
+          <h1 className="mt-2 text-2xl font-bold text-fg">
+            {score.pass ? "Pass" : "Not yet competent"} · {score.total}%
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            Pass mark 80% · scored against CDM 2015 Part 4 and CPP expectations
+          </p>
+          <div className="mt-6 flex items-center justify-center gap-4">
             <div
-              className={`text-4xl font-semibold tabular-nums ${
+              className={`text-5xl font-bold tabular-nums ${
                 score.pass ? "text-success" : "text-danger"
               }`}
             >
               {score.total}
+              <span className="text-2xl text-muted">%</span>
             </div>
-            <div className="text-sm text-muted">
-              <div>
-                Result:{" "}
-                <strong className="text-fg">
-                  {score.pass ? "PASS" : "FAIL"}
-                </strong>
-              </div>
-              <div>Weighted total out of 100</div>
-            </div>
+            <Badge tone={score.pass ? "success" : "danger"}>
+              {score.pass ? "PASS" : "FAIL"}
+            </Badge>
           </div>
-          <div className="space-y-3">
-            {bars.map((b) => (
-              <div key={b.label}>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-muted">{b.label}</span>
-                  <span className="tabular-nums text-fg">
-                    {b.v}/{b.max}
+          <div className="mt-6 text-left space-y-3">
+            {rows.map((r) => (
+              <div key={r.label}>
+                <div className="flex justify-between text-sm mb-1">
+                  <span className="text-muted">{r.label}</span>
+                  <span className="text-fg font-semibold tabular-nums">
+                    {r.v}/{r.max}
                   </span>
                 </div>
-                <ProgressBar value={b.v} max={b.max} />
+                <ProgressBar value={r.v} max={r.max} />
               </div>
             ))}
           </div>
@@ -415,11 +398,11 @@ function ReportScreen() {
 
         <div className="grid sm:grid-cols-2 gap-4 mt-4">
           <Card className="p-4">
-            <h2 className="font-medium text-fg mb-2">Strengths</h2>
+            <h2 className="font-semibold text-fg mb-2">Strengths</h2>
             {score.strengths.length === 0 ? (
-              <p className="text-sm text-subtle">No strong areas identified.</p>
+              <p className="text-sm text-subtle">No major strengths flagged.</p>
             ) : (
-              <ul className="space-y-1.5 text-sm text-muted">
+              <ul className="text-sm text-muted space-y-1.5">
                 {score.strengths.map((s) => (
                   <li key={s}>· {s}</li>
                 ))}
@@ -427,11 +410,11 @@ function ReportScreen() {
             )}
           </Card>
           <Card className="p-4">
-            <h2 className="font-medium text-fg mb-2">Development areas</h2>
+            <h2 className="font-semibold text-fg mb-2">Gaps to close</h2>
             {score.gaps.length === 0 ? (
-              <p className="text-sm text-subtle">No material gaps flagged.</p>
+              <p className="text-sm text-subtle">No critical gaps listed.</p>
             ) : (
-              <ul className="space-y-1.5 text-sm text-muted max-h-64 overflow-y-auto">
+              <ul className="text-sm text-muted space-y-1.5">
                 {score.gaps.map((s) => (
                   <li key={s}>· {s}</li>
                 ))}
@@ -441,7 +424,7 @@ function ReportScreen() {
         </div>
 
         <Card className="mt-4 p-4">
-          <h2 className="font-medium text-fg mb-3">
+          <h2 className="font-semibold text-fg mb-3">
             Part 4 regulation coverage
           </h2>
           <div className="grid sm:grid-cols-2 gap-1.5 max-h-72 overflow-y-auto">
@@ -454,7 +437,7 @@ function ReportScreen() {
                     : "border-border bg-surface-2 text-muted"
                 }`}
               >
-                <span className="font-medium">Reg {r.n}</span> · {r.title}
+                <span className="font-semibold">Reg {r.n}</span> · {r.title}
                 <div className="text-[10px] text-subtle mt-0.5">{r.note}</div>
               </div>
             ))}

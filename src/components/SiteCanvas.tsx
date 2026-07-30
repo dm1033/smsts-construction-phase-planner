@@ -11,17 +11,31 @@ import { cn } from "@/lib/utils";
 import { Button, Badge } from "@/components/ui";
 import { Trash2, RotateCw, MousePointer2, ZoomIn, ZoomOut } from "lucide-react";
 
-const BASE_CELL = 20;
+const BASE_CELL = 22;
 const BLOCKED_KINDS = new Set(["building", "road", "public", "water"]);
 
-const ZONE_COLORS: Record<string, string> = {
-  building: "rgba(100,116,139,0.55)",
-  road: "rgba(51,65,85,0.75)",
-  services: "rgba(245,158,11,0.25)",
-  water: "rgba(56,189,248,0.35)",
-  "soft-ground": "rgba(167,139,250,0.28)",
-  public: "rgba(248,113,113,0.22)",
+/** Bright, original site-builder zone colours (not EA IP) */
+const ZONE_FILL: Record<string, [string, string]> = {
+  building: ["#9aa8b8", "#6b7c8f"],
+  road: ["#8a9199", "#6d737a"],
+  services: ["#f6d365", "#fda085"],
+  water: ["#5ec8f0", "#3aa8d8"],
+  "soft-ground": ["#c9a86c", "#a8864a"],
+  public: ["#f0a0a0", "#d87878"],
 };
+
+function shade(hex: string, amt: number) {
+  const n = hex.replace("#", "");
+  const full = n.length === 3 ? n.split("").map((c) => c + c).join("") : n;
+  const num = parseInt(full, 16);
+  let r = (num >> 16) + amt;
+  let g = ((num >> 8) & 0xff) + amt;
+  let b = (num & 0xff) + amt;
+  r = Math.max(0, Math.min(255, r));
+  g = Math.max(0, Math.min(255, g));
+  b = Math.max(0, Math.min(255, b));
+  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
+}
 
 export function SiteCanvas({ scenario }: { scenario: Scenario }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -67,10 +81,22 @@ export function SiteCanvas({ scenario }: { scenario: Scenario }) {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    ctx.fillStyle = "#1a1f28";
-    ctx.fillRect(0, 0, cssW, cssH);
+    // Bright grass base with subtle checker
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const light = (x + y) % 2 === 0;
+        ctx.fillStyle = light ? "#8fd17a" : "#7fc46e";
+        ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+        // tiny grass flecks
+        if ((x * 7 + y * 13) % 5 === 0) {
+          ctx.fillStyle = "rgba(255,255,255,0.12)";
+          ctx.fillRect(x * CELL + CELL * 0.3, y * CELL + CELL * 0.4, 2, 2);
+        }
+      }
+    }
 
-    ctx.strokeStyle = "rgba(255,255,255,0.04)";
+    // Soft grid
+    ctx.strokeStyle = "rgba(255,255,255,0.18)";
     ctx.lineWidth = 1;
     for (let x = 0; x <= W; x++) {
       ctx.beginPath();
@@ -85,38 +111,121 @@ export function SiteCanvas({ scenario }: { scenario: Scenario }) {
       ctx.stroke();
     }
 
+    // Locked zones with gradients + labels
     for (const z of scenario.lockedZones) {
-      ctx.fillStyle = ZONE_COLORS[z.kind] ?? "rgba(255,255,255,0.1)";
+      const [c0, c1] = ZONE_FILL[z.kind] ?? ["#ccc", "#999"];
+      const g = ctx.createLinearGradient(
+        z.x * CELL,
+        z.y * CELL,
+        z.x * CELL,
+        (z.y + z.h) * CELL,
+      );
+      g.addColorStop(0, c0);
+      g.addColorStop(1, c1);
+      ctx.fillStyle = g;
       ctx.fillRect(z.x * CELL, z.y * CELL, z.w * CELL, z.h * CELL);
-      ctx.strokeStyle = "rgba(255,255,255,0.15)";
+
+      if (z.kind === "road") {
+        // road centre line
+        ctx.strokeStyle = "rgba(255,255,200,0.55)";
+        ctx.setLineDash([6 * scale, 4 * scale]);
+        ctx.lineWidth = 1.5 * scale;
+        const midY = (z.y + z.h / 2) * CELL;
+        if (z.w >= z.h) {
+          ctx.beginPath();
+          ctx.moveTo(z.x * CELL + 4, midY);
+          ctx.lineTo((z.x + z.w) * CELL - 4, midY);
+          ctx.stroke();
+        } else {
+          const midX = (z.x + z.w / 2) * CELL;
+          ctx.beginPath();
+          ctx.moveTo(midX, z.y * CELL + 4);
+          ctx.lineTo(midX, (z.y + z.h) * CELL - 4);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+
+      if (z.kind === "building") {
+        // window dots
+        ctx.fillStyle = "rgba(255,255,220,0.35)";
+        for (let by = z.y; by < z.y + z.h; by++) {
+          for (let bx = z.x; bx < z.x + z.w; bx++) {
+            if ((bx + by) % 2 === 0) {
+              ctx.fillRect(
+                bx * CELL + CELL * 0.25,
+                by * CELL + CELL * 0.25,
+                CELL * 0.2,
+                CELL * 0.2,
+              );
+            }
+          }
+        }
+      }
+
+      if (z.kind === "water") {
+        ctx.strokeStyle = "rgba(255,255,255,0.35)";
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 3; i++) {
+          const yy = z.y * CELL + ((i + 1) * z.h * CELL) / 4;
+          ctx.beginPath();
+          ctx.moveTo(z.x * CELL + 4, yy);
+          for (let wx = 0; wx < z.w * CELL; wx += 8) {
+            ctx.lineTo(
+              z.x * CELL + wx,
+              yy + Math.sin(wx / 6 + i) * 2 * scale,
+            );
+          }
+          ctx.stroke();
+        }
+      }
+
+      ctx.strokeStyle = "rgba(15,39,68,0.25)";
+      ctx.lineWidth = 1.5;
       ctx.strokeRect(
         z.x * CELL + 0.5,
         z.y * CELL + 0.5,
         z.w * CELL - 1,
         z.h * CELL - 1,
       );
-      ctx.fillStyle = "rgba(238,240,244,0.75)";
-      ctx.font = `${Math.max(9, 10 * scale)}px Segoe UI, system-ui, sans-serif`;
-      ctx.fillText(z.label, z.x * CELL + 4, z.y * CELL + 12 * scale);
+
+      // label pill
+      const label = z.label;
+      ctx.font = `600 ${Math.max(9, 10 * scale)}px Segoe UI, system-ui, sans-serif`;
+      const tw = ctx.measureText(label).width;
+      const lx = z.x * CELL + 4;
+      const ly = z.y * CELL + 4;
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
+      roundRectPath(ctx, lx, ly, tw + 10, 16 * scale, 4);
+      ctx.fill();
+      ctx.fillStyle = "#0f2744";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, lx + 5, ly + 8 * scale);
+      ctx.textBaseline = "alphabetic";
     }
 
+    // Hover ghost
     if (hover && selectedTypeId) {
       const t = getPlaceable(selectedTypeId);
       if (t) {
         const blocked = overlapsBlocked(hover.x, hover.y, t.w, t.h);
-        ctx.fillStyle = blocked ? "rgba(212,93,93,0.45)" : t.color + "88";
-        ctx.fillRect(hover.x * CELL, hover.y * CELL, t.w * CELL, t.h * CELL);
-        ctx.strokeStyle = blocked ? "#d45d5d" : "#5b8def";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(
-          hover.x * CELL + 1,
-          hover.y * CELL + 1,
-          t.w * CELL - 2,
-          t.h * CELL - 2,
+        ctx.fillStyle = blocked ? "rgba(224,75,75,0.4)" : t.color + "99";
+        roundRectPath(
+          ctx,
+          hover.x * CELL + 2,
+          hover.y * CELL + 2,
+          t.w * CELL - 4,
+          t.h * CELL - 4,
+          6,
         );
+        ctx.fill();
+        ctx.strokeStyle = blocked ? "#e04b4b" : "#1d8f6a";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
       }
     }
 
+    // Placed items — chunky “building blocks” with roof cap + shadow
     for (const item of items) {
       const t = getPlaceable(item.typeId);
       if (!t) continue;
@@ -126,37 +235,59 @@ export function SiteCanvas({ scenario }: { scenario: Scenario }) {
       const py = item.y * CELL;
       const pw = w * CELL;
       const ph = h * CELL;
+      const depth = Math.max(3, 4 * scale);
 
-      ctx.fillStyle = t.color;
-      ctx.beginPath();
-      roundRect(ctx, px + 1, py + 1, pw - 2, ph - 2, 4);
+      // ground shadow
+      ctx.fillStyle = "rgba(15,39,68,0.18)";
+      roundRectPath(ctx, px + 3, py + 3, pw - 2, ph - 2, 5);
       ctx.fill();
 
+      // body
+      const body = ctx.createLinearGradient(px, py, px, py + ph);
+      body.addColorStop(0, shade(t.color, 28));
+      body.addColorStop(1, shade(t.color, -18));
+      ctx.fillStyle = body;
+      roundRectPath(ctx, px + 1, py + 1, pw - 2, ph - 2 - depth * 0.3, 5);
+      ctx.fill();
+
+      // top “roof” strip
+      ctx.fillStyle = shade(t.color, 45);
+      roundRectPath(ctx, px + 1, py + 1, pw - 2, Math.min(ph * 0.28, 10 * scale), 5);
+      ctx.fill();
+
+      // side edge
+      ctx.fillStyle = shade(t.color, -35);
+      ctx.fillRect(px + pw - 4, py + 4, 3, ph - 8);
+
       if (item.id === selectedItemId) {
-        ctx.strokeStyle = "#5b8def";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+        ctx.strokeStyle = "#1d8f6a";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
       } else {
-        ctx.strokeStyle = "rgba(0,0,0,0.35)";
+        ctx.strokeStyle = "rgba(15,39,68,0.2)";
         ctx.lineWidth = 1;
-        ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+        ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
       }
 
-      ctx.fillStyle = "#0a0b0d";
-      ctx.font = `bold ${Math.max(9, 10 * scale)}px Segoe UI, system-ui, sans-serif`;
+      ctx.fillStyle = "#0f2744";
+      ctx.font = `bold ${Math.max(10, 11 * scale)}px Segoe UI, system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(t.icon, px + pw / 2, py + ph / 2 - 5 * scale);
-      ctx.font = `${Math.max(7, 8 * scale)}px Segoe UI, system-ui, sans-serif`;
-      ctx.fillStyle = "rgba(10,11,13,0.85)";
+      ctx.fillText(t.icon, px + pw / 2, py + ph / 2 - 6 * scale);
+      ctx.font = `600 ${Math.max(7, 8 * scale)}px Segoe UI, system-ui, sans-serif`;
+      ctx.fillStyle = "rgba(15,39,68,0.9)";
       const label = t.name.length > 14 ? t.name.slice(0, 12) + "…" : t.name;
-      ctx.fillText(label, px + pw / 2, py + ph / 2 + 7 * scale);
+      ctx.fillText(label, px + pw / 2, py + ph / 2 + 8 * scale);
       ctx.textAlign = "left";
     }
 
-    ctx.fillStyle = "rgba(238,240,244,0.5)";
-    ctx.font = "10px ui-monospace, monospace";
-    ctx.fillText(`${W} m × ${H} m  ·  1 cell = 1 m`, 8, cssH - 8);
+    // scale bar
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    roundRectPath(ctx, 6, cssH - 22, 148 * scale, 16, 4);
+    ctx.fill();
+    ctx.fillStyle = "#0f2744";
+    ctx.font = `600 ${Math.max(9, 10 * scale)}px Segoe UI, system-ui, sans-serif`;
+    ctx.fillText(`${W}×${H} m  ·  1 cell = 1 m`, 12, cssH - 10);
   }, [
     CELL,
     cssH,
@@ -240,10 +371,10 @@ export function SiteCanvas({ scenario }: { scenario: Scenario }) {
             type="button"
             onClick={() => setCategory("all")}
             className={cn(
-              "px-2 py-1 rounded-md text-xs border min-h-9",
+              "px-2 py-1 rounded-md text-xs border min-h-9 font-semibold",
               category === "all"
                 ? "bg-primary text-primary-fg border-primary"
-                : "bg-surface-2 text-muted border-border",
+                : "bg-surface text-muted border-border",
             )}
           >
             All
@@ -254,10 +385,10 @@ export function SiteCanvas({ scenario }: { scenario: Scenario }) {
               type="button"
               onClick={() => setCategory(c)}
               className={cn(
-                "px-2 py-1 rounded-md text-xs border min-h-9",
+                "px-2 py-1 rounded-md text-xs border min-h-9 font-medium",
                 category === c
                   ? "bg-primary text-primary-fg border-primary"
-                  : "bg-surface-2 text-muted border-border",
+                  : "bg-surface text-muted border-border",
               )}
             >
               {CATEGORY_LABELS[c].split(" ")[0]}
@@ -275,7 +406,7 @@ export function SiteCanvas({ scenario }: { scenario: Scenario }) {
               "w-full text-left px-2 py-2 rounded-[var(--radius-md)] border text-xs flex items-center gap-2 min-h-11",
               !selectedTypeId
                 ? "border-primary bg-primary/10 text-fg"
-                : "border-border bg-surface-2 text-muted",
+                : "border-border bg-surface text-muted",
             )}
           >
             <MousePointer2 className="size-3.5 shrink-0" />
@@ -293,18 +424,18 @@ export function SiteCanvas({ scenario }: { scenario: Scenario }) {
                 "w-full text-left px-2 py-2 rounded-[var(--radius-md)] border text-xs min-h-11",
                 selectedTypeId === p.id
                   ? "border-primary bg-primary/10 text-fg"
-                  : "border-border bg-surface-2 text-muted hover:text-fg",
+                  : "border-border bg-surface text-muted hover:text-fg",
               )}
             >
               <div className="flex items-center gap-2">
                 <span
-                  className="size-6 rounded flex items-center justify-center text-[10px] font-bold text-bg shrink-0"
+                  className="size-7 rounded-md flex items-center justify-center text-[11px] font-bold text-fg shrink-0 shadow-sm border border-black/5"
                   style={{ background: p.color }}
                 >
                   {p.icon}
                 </span>
                 <div className="min-w-0">
-                  <div className="font-medium truncate text-fg">{p.name}</div>
+                  <div className="font-semibold truncate text-fg">{p.name}</div>
                   <div className="text-[10px] text-subtle truncate">
                     {p.w}×{p.h}m · Reg {p.regs.join(",")}
                     {p.critical ? " · critical" : ""}
@@ -338,13 +469,13 @@ export function SiteCanvas({ scenario }: { scenario: Scenario }) {
           </div>
         )}
         <div className="text-[11px] text-subtle leading-snug">
-          Select a palette item, then tap the map to place. Drag to move. Red
-          ghost = blocked zone (road / building / public).
+          Select a palette item, then tap the map. Drag to move. Red ghost =
+          blocked (road / building / public).
         </div>
       </div>
 
-      <div className="flex-1 min-w-0 overflow-auto rounded-[var(--radius-lg)] border border-border bg-bg">
-        <div className="p-2 flex items-center gap-2 flex-wrap border-b border-border">
+      <div className="flex-1 min-w-0 overflow-auto rounded-[var(--radius-lg)] border border-border bg-surface card-elevated">
+        <div className="p-2 flex items-center gap-2 flex-wrap border-b border-border bg-surface-2/80">
           <Badge tone="info">{items.length} placed</Badge>
           <Badge tone="neutral">Phase {phase}</Badge>
           {selectedTypeId && (
@@ -371,11 +502,11 @@ export function SiteCanvas({ scenario }: { scenario: Scenario }) {
             </Button>
           </div>
         </div>
-        <div className="p-2 overflow-auto">
+        <div className="p-2 overflow-auto bg-gradient-to-b from-sky/30 to-transparent">
           <canvas
             ref={canvasRef}
             style={{ width: cssW, height: cssH, maxWidth: "100%" }}
-            className="touch-none cursor-crosshair rounded-md"
+            className="touch-none cursor-crosshair rounded-lg shadow-md ring-1 ring-border/60"
             onMouseMove={(e) => {
               const c = cellFromClient(e.clientX, e.clientY, e.currentTarget);
               setHover(c);
@@ -428,7 +559,7 @@ export function SiteCanvas({ scenario }: { scenario: Scenario }) {
   );
 }
 
-function roundRect(
+function roundRectPath(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -437,6 +568,7 @@ function roundRect(
   r: number,
 ) {
   const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
   ctx.moveTo(x + rr, y);
   ctx.arcTo(x + w, y, x + w, y + h, rr);
   ctx.arcTo(x + w, y + h, x, y + h, rr);
