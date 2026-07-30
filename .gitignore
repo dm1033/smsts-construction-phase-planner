@@ -18,3 +18,12 @@ attachments
 .vscode
 .idea
 *.local
+
+# Sandbox / agent internals (not part of the app)
+.grok/
+AGENTS.md
+startup.sh
+.node_modules.lock
+screenshots/
+artifacts/
+attachments/
