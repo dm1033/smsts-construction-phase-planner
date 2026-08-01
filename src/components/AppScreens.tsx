@@ -52,10 +52,10 @@ function HomeScreen() {
               <span className="text-primary">Pass the phase.</span>
             </h1>
             <p className="mt-3 max-w-2xl text-muted text-sm sm:text-base leading-relaxed">
-              Bright, visual site-planning for SMSTS courses. Replace paper
-              sketches with a scored online Construction Phase Plan exercise —
-              establishment, RAMS, Part 4 layout and emergencies. Pass mark{" "}
-              <strong className="text-fg">80%</strong>.
+              Professional CAD-style site planning for SMSTS courses — draw
+              hoardings, roads, excavations and zones; score against CDM Part 4.
+              Pass mark <strong className="text-fg">80%</strong>. Critical
+              safety failures block a clean pass.
             </p>
           </div>
           <div className="flex flex-col items-start sm:items-end gap-2">
@@ -67,7 +67,7 @@ function HomeScreen() {
               />
               Training timer ({demoMode ? "45 min" : "4 hours"})
             </label>
-            <Badge tone="info">UK · CITB SMSTS-ready product</Badge>
+            <Badge tone="info">UK · CITB SMSTS-ready · CAD workspace</Badge>
           </div>
         </div>
       </header>
@@ -77,18 +77,18 @@ function HomeScreen() {
           {[
             {
               icon: Map,
-              t: "Visual site plan",
-              d: "Place welfare, perimeter, traffic and Temporary Works on a bright constraint map — clearer than flipcharts.",
+              t: "CAD-style site plan",
+              d: "Draw boundaries, routes, dimensions and hatch zones — clearer than flipcharts.",
             },
             {
               icon: ShieldCheck,
               t: "CDM Part 4 + RAMS",
-              d: "Live Regs 16–35 checklist, hierarchy of controls, BS 5975 TW awareness and written justifications.",
+              d: "Live Regs 16–35 checklist, hierarchy of controls, BS 5975 TW awareness.",
             },
             {
               icon: Timer,
-              t: "Emergencies under pressure",
-              d: "Two injected events, scored response, debrief with gap analysis against specific regulations.",
+              t: "Outcomes under pressure",
+              d: "Spatial critical failures, emergencies, debrief with gap analysis.",
             },
           ].map((f) => (
             <Card
@@ -161,9 +161,8 @@ function HomeScreen() {
           <strong className="text-fg">Dutyholder role:</strong> You are the
           Principal Contractor under CDM 2015. Plan, manage, monitor and
           coordinate the construction phase so far as is reasonably practicable
-          (Reg 13). Produce Construction Phase Plan elements (Reg 12) and ensure
-          the site satisfies Part 4. This simulator trains competence — it does
-          not replace a formal Construction Phase Plan or Temporary Works design.
+          (Reg 13). This simulator trains competence — it does not replace a
+          formal Construction Phase Plan or Temporary Works design.
         </section>
       </main>
     </div>
@@ -279,7 +278,7 @@ function PlayScreen() {
   return (
     <div className="min-h-dvh flex flex-col">
       <header className="border-b border-border bg-surface/95 backdrop-blur sticky top-0 z-20 card-elevated">
-        <div className="mx-auto max-w-[1400px] px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3">
+        <div className="mx-auto max-w-[1600px] px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="min-w-0 flex-1">
             <div className="text-xs text-subtle truncate">
               Principal Contractor · {scenario.title}
@@ -305,7 +304,7 @@ function PlayScreen() {
             <RefreshCw className="size-3.5" /> Exit
           </Button>
         </div>
-        <div className="mx-auto max-w-[1400px] px-3 sm:px-4 pb-2">
+        <div className="mx-auto max-w-[1600px] px-3 sm:px-4 pb-2">
           <PhaseTabs />
           <p className="text-xs text-muted mt-2 leading-relaxed">
             {phaseMeta.objective}
@@ -313,7 +312,7 @@ function PlayScreen() {
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-[1400px] px-3 sm:px-4 py-3 flex flex-col min-h-0">
+      <main className="flex-1 mx-auto w-full max-w-[1600px] px-3 sm:px-4 py-3 flex flex-col min-h-0">
         {phase === 1 && <Phase1Panel scenario={scenario} />}
         {phase === 2 && <Phase2Panel scenario={scenario} />}
         {phase === 3 && <Phase3Panel scenario={scenario} />}
@@ -329,6 +328,7 @@ function ReportScreen() {
   const setScreen = useGameStore((s) => s.setScreen);
   const reset = useGameStore((s) => s.reset);
   const scenarioId = useGameStore((s) => s.scenarioId);
+  const outcomes = useGameStore((s) => s.outcomes);
 
   if (!score || !scenarioId) {
     return (
@@ -366,7 +366,7 @@ function ReportScreen() {
             {score.pass ? "Pass" : "Not yet competent"} · {score.total}%
           </h1>
           <p className="mt-1 text-sm text-muted">
-            Pass mark 80% · scored against CDM 2015 Part 4 and CPP expectations
+            Pass mark 80% · critical spatial failures block a clean pass
           </p>
           <div className="mt-6 flex items-center justify-center gap-4">
             <div
@@ -381,6 +381,12 @@ function ReportScreen() {
               {score.pass ? "PASS" : "FAIL"}
             </Badge>
           </div>
+          {(score.criticalFailures ?? 0) > 0 && (
+            <p className="mt-3 text-sm text-danger font-semibold">
+              {score.criticalFailures} critical failure(s) — tutor review
+              required
+            </p>
+          )}
           <div className="mt-6 text-left space-y-3">
             {rows.map((r) => (
               <div key={r.label}>
@@ -423,6 +429,28 @@ function ReportScreen() {
           </Card>
         </div>
 
+        {outcomes.length > 0 && (
+          <Card className="mt-4 p-4">
+            <h2 className="font-semibold text-fg mb-3">
+              Planning outcomes (safety / programme / quality)
+            </h2>
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {outcomes.map((o) => (
+                <div
+                  key={o.id}
+                  className="text-xs rounded-md border border-border px-2 py-1.5"
+                >
+                  <span className="font-bold uppercase text-[10px] text-subtle">
+                    {o.severity}
+                  </span>{" "}
+                  <span className="font-semibold text-fg">{o.title}</span>
+                  <div className="text-muted mt-0.5">{o.detail}</div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
         <Card className="mt-4 p-4">
           <h2 className="font-semibold text-fg mb-3">
             Part 4 regulation coverage
@@ -450,11 +478,6 @@ function ReportScreen() {
             New scenario
           </Button>
         </div>
-        <p className="mt-6 text-xs text-subtle leading-relaxed">
-          Suitable for formative training, SMSTS-style practice and internal
-          Principal Contractor / Temporary Works Coordinator awareness. Does not
-          constitute a formal Construction Phase Plan or Temporary Works design.
-        </p>
       </div>
     </div>
   );

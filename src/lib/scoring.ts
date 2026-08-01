@@ -12,6 +12,11 @@ import type {
   RamsEntry,
   Justification,
 } from "@/store/game-store";
+import {
+  evaluateOutcomes,
+  hasCriticalFailure,
+  type PlanningOutcome,
+} from "./outcomes";
 
 export interface ScoreBreakdown {
   layout: number;
@@ -29,14 +34,58 @@ export interface ScoreBreakdown {
   gaps: string[];
   strengths: string[];
   regStatus: { n: number; title: string; met: boolean; note: string }[];
+  criticalFailures: number;
+  outcomes?: PlanningOutcome[];
 }
 
 function hasType(items: PlacedItem[], typeId: string) {
-  return items.some((i) => i.typeId === typeId);
+  return items.some(
+    (i) =>
+      i.typeId === typeId ||
+      // drawn CAD equivalents
+      (typeId === "hoarding" &&
+        (i.toolId === "timber-hoarding" ||
+          i.toolId === "steel-hoarding" ||
+          i.toolId === "temp-fence" ||
+          i.toolId === "site-boundary")) ||
+      (typeId === "ped-route" && i.toolId === "ped-walkway") ||
+      (typeId === "vehicle-route" &&
+        (i.toolId === "temp-road" ||
+          i.toolId === "haul-road" ||
+          i.toolId === "one-way" ||
+          i.toolId === "two-way" ||
+          i.toolId === "delivery-route")) ||
+      (typeId === "emerg-route" && i.toolId === "emergency-route") ||
+      (typeId === "gate" &&
+        (i.toolId === "ped-gate" || i.toolId === "vehicle-gate")) ||
+      (typeId === "exc-support" &&
+        (i.toolId === "open-excavation" ||
+          i.toolId === "trench" ||
+          i.toolId === "trench-box" ||
+          i.toolId === "basement-exc")) ||
+      (typeId === "crane" && i.toolId === "crane-base") ||
+      (typeId === "scaffold" && i.toolId === "scaffold-base") ||
+      (typeId === "storage" && i.toolId === "laydown") ||
+      (typeId === "assembly" && i.toolId === "sign-assembly") ||
+      (typeId === "fire-point" && i.toolId === "sign-fire") ||
+      (typeId === "first-aid" && i.toolId === "sign-first-aid") ||
+      (typeId === "signage" && i.kind === "sign"),
+  );
 }
 
 function countType(items: PlacedItem[], typeId: string) {
-  return items.filter((i) => i.typeId === typeId).length;
+  return items.filter((i) => {
+    if (i.typeId === typeId) return true;
+    if (typeId === "hoarding") {
+      return (
+        i.toolId === "timber-hoarding" ||
+        i.toolId === "steel-hoarding" ||
+        i.toolId === "temp-fence" ||
+        i.toolId === "site-boundary"
+      );
+    }
+    return false;
+  }).length;
 }
 
 function scoreTextQuality(text: string, keywords: string[]): number {
@@ -63,12 +112,13 @@ export function computeScore(input: {
   twRegister: boolean;
   emergencyProcedures: string;
   hsFileNotes: string;
+  outcomes?: PlanningOutcome[];
 }): ScoreBreakdown {
   const gaps: string[] = [];
   const strengths: string[] = [];
   const items = input.items;
+  const outcomes = input.outcomes ?? evaluateOutcomes(items);
 
-  // --- Layout (35 pts) ---
   const layoutMax = 35;
   let layoutPts = 0;
   const requiredIds = PLACEABLES.filter(
@@ -91,9 +141,21 @@ export function computeScore(input: {
     }
   }
   const reqRatio = requiredIds.length ? requiredMet / requiredIds.length : 1;
-  layoutPts += reqRatio * 20;
+  layoutPts += reqRatio * 18;
 
-  // Spatial / quantity heuristics
+  // Dimensions / clarity bonus
+  if (items.some((i) => i.kind === "dimension")) {
+    layoutPts += 1;
+    strengths.push("Dimensions improve plan clarity");
+  }
+
+  // Object justifications
+  const objJust = items.filter((i) => (i.justification?.length ?? 0) > 30).length;
+  if (objJust >= 2) {
+    layoutPts += 1;
+    strengths.push("Key objects have placement justifications");
+  }
+
   const welfareOk =
     hasType(items, "welfare-toilet") &&
     hasType(items, "welfare-canteen") &&
@@ -107,7 +169,8 @@ export function computeScore(input: {
   }
 
   const securityOk =
-    countType(items, "hoarding") >= 4 && hasType(items, "gate");
+    (countType(items, "hoarding") >= 2 || hasType(items, "hoarding")) &&
+    hasType(items, "gate");
   if (securityOk) {
     layoutPts += 3;
     strengths.push("Perimeter security / controlled access (Reg 18)");
@@ -135,7 +198,11 @@ export function computeScore(input: {
     gaps.push("Emergency layout incomplete (Regs 30–32)");
   }
 
-  const twOk = hasType(items, "exc-support") || hasType(items, "propping") || hasType(items, "formwork");
+  const twOk =
+    hasType(items, "exc-support") ||
+    hasType(items, "propping") ||
+    hasType(items, "formwork") ||
+    items.some((i) => i.needsTwDesign || i.toolId === "piling-mat");
   if (twOk) {
     layoutPts += 2;
     strengths.push("Temporary Works elements placed (Reg 19)");
@@ -143,15 +210,27 @@ export function computeScore(input: {
     gaps.push("No Temporary Works support shown for high-risk activities (Reg 19/22)");
   }
 
-  if (hasType(items, "service-mark")) {
+  if (hasType(items, "service-mark") || items.some((i) => i.toolId === "sign-buried" || i.toolId === "sign-overhead")) {
     layoutPts += 1;
   } else if (input.phase >= 3) {
     gaps.push("Services not marked/protected (Reg 25)");
   }
 
+  // Spatial outcomes adjustments
+  for (const o of outcomes) {
+    if (o.severity === "good" || o.severity === "outstanding") {
+      strengths.push(o.title);
+    }
+    if (o.severity === "poor" || o.severity === "unsafe" || o.severity === "incomplete") {
+      gaps.push(o.title);
+    }
+    if (o.severity === "critical") {
+      gaps.push(`CRITICAL: ${o.title}`);
+    }
+  }
+
   layoutPts = Math.min(layoutMax, Math.round(layoutPts * 10) / 10);
 
-  // --- RAMS (25 pts) ---
   const ramsMax = 25;
   let ramsPts = 0;
   const selected = input.rams.filter((r) => r.included);
@@ -200,7 +279,6 @@ export function computeScore(input: {
   }
   ramsPts = Math.min(ramsMax, Math.round(ramsPts * 10) / 10);
 
-  // --- Justifications (20 pts) ---
   const justificationsMax = 20;
   let justPts = 0;
   const justs = input.justifications.filter((j) => j.text.trim().length > 0);
@@ -233,7 +311,6 @@ export function computeScore(input: {
   justPts = Math.min(justificationsMax, Math.round(justPts * 10) / 10);
   if (justPts >= 14) strengths.push("Justifications show regulatory linkage and SFARP thinking");
 
-  // --- Sequencing (10 pts) ---
   const sequencingMax = 10;
   let seqPts = 0;
   if (input.phase1Complete || welfareOk) {
@@ -255,7 +332,6 @@ export function computeScore(input: {
   }
   seqPts = Math.min(sequencingMax, Math.round(seqPts * 10) / 10);
 
-  // --- Emergency (10 pts) ---
   const emergencyMax = 10;
   let emergPts = 0;
   const procScore = scoreTextQuality(input.emergencyProcedures, [
@@ -289,14 +365,22 @@ export function computeScore(input: {
   }
   emergPts = Math.min(emergencyMax, Math.round(emergPts * 10) / 10);
 
-  const total = Math.round((layoutPts + ramsPts + justPts + seqPts + emergPts) * 10) / 10;
-  const pass = total >= 80;
+  let total = Math.round((layoutPts + ramsPts + justPts + seqPts + emergPts) * 10) / 10;
+  const criticalFailures = outcomes.filter((o) => o.severity === "critical").length;
 
-  // Reg checklist
+  // Critical failures prevent a clean pass
+  if (hasCriticalFailure(outcomes)) {
+    total = Math.min(total, 79);
+    gaps.push(
+      "Unresolved critical safety failure(s) — pass blocked until corrected (tutor review may apply)",
+    );
+  }
+
+  const pass = total >= 80 && !hasCriticalFailure(outcomes);
+
   const regStatus = REGS.map((reg) => {
     const related = PLACEABLES.filter((p) => p.regs.includes(reg.n));
     const placed = related.some((p) => hasType(items, p.id));
-    // soft mapping for regs without direct placeables
     let met = placed;
     let note = placed ? "Addressed by layout element(s)" : "No direct layout element";
     if (reg.n === 16) {
@@ -306,10 +390,6 @@ export function computeScore(input: {
     if (reg.n === 21) {
       met = true;
       note = "N/A unless explosives used — default N/A";
-    }
-    if (reg.n === 13 || reg.n === 14) {
-      met = welfareOk || hasType(items, "induction");
-      note = met ? "Welfare / induction present" : "Induction/welfare gap";
     }
     if (reg.n === 30) {
       met = procScore > 0.4 || hasType(items, "assembly");
@@ -322,12 +402,6 @@ export function computeScore(input: {
     if (reg.n === 33) {
       met = true;
       note = "Assumed via open site / documented in CPP";
-    }
-    if (reg.n === 20 && input.scenario.id === "urban") {
-      met = selected.some((r) => r.hazardId.includes("u") && r.included) || met;
-    }
-    if (!met && reg.n >= 17 && reg.n <= 35 && ![16, 21, 33].includes(reg.n)) {
-      // already noted
     }
     return { n: reg.n, title: reg.title, met, note };
   });
@@ -345,14 +419,15 @@ export function computeScore(input: {
     emergencyMax,
     total,
     pass,
-    gaps,
-    strengths,
+    gaps: [...new Set(gaps)],
+    strengths: [...new Set(strengths)],
     regStatus,
+    criticalFailures,
+    outcomes,
   };
 }
 
 export function pickEmergencies(scenarioId: ScenarioId, seed?: number): string[] {
-  // Prefer scenario-relevant + random mix
   const preferred: Record<ScenarioId, string[]> = {
     urban: ["e1", "e5", "e7", "e8", "e4", "e9"],
     highway: ["e2", "e6", "e1", "e5", "e4", "e8"],

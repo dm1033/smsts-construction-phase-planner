@@ -8,6 +8,12 @@ import {
   type ScenarioId,
 } from "@/lib/cdm-data";
 import { computeScore, pickEmergencies, type ScoreBreakdown } from "@/lib/scoring";
+import type { CadLayerId, CadToolId, ZoneCategory } from "@/lib/cad-catalog";
+import { getCadTool } from "@/lib/cad-catalog";
+import {
+  evaluateOutcomes,
+  type PlanningOutcome,
+} from "@/lib/outcomes";
 
 export type HierarchyLevel =
   | "eliminate"
@@ -16,12 +22,35 @@ export type HierarchyLevel =
   | "admin"
   | "ppe";
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
 export interface PlacedItem {
   id: string;
   typeId: string;
   x: number;
   y: number;
-  rot: 0 | 90;
+  rot: number;
+  kind?: "stamp" | "polyline" | "rect" | "zone" | "dimension" | "sign" | "note";
+  w?: number;
+  h?: number;
+  depth?: number;
+  layer?: CadLayerId;
+  toolId?: CadToolId | string;
+  label?: string;
+  material?: string;
+  heightM?: number;
+  routeWidth?: number;
+  direction?: "one-way" | "two-way" | "ped";
+  points?: Point[];
+  zoneCategory?: ZoneCategory;
+  justification?: string;
+  locked?: boolean;
+  needsTwDesign?: boolean;
+  dimValueM?: number;
+  meta?: Record<string, string | number | boolean>;
 }
 
 export interface RamsEntry {
@@ -53,6 +82,28 @@ export interface EmergencyResponse {
 }
 
 export type Screen = "home" | "briefing" | "play" | "report";
+export type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+export type LayerState = Record<CadLayerId, { visible: boolean; locked: boolean }>;
+
+const DEFAULT_LAYERS: LayerState = {
+  base: { visible: true, locked: true },
+  boundary: { visible: true, locked: false },
+  hoarding: { visible: true, locked: false },
+  roads: { visible: true, locked: false },
+  pedestrian: { visible: true, locked: false },
+  welfare: { visible: true, locked: false },
+  storage: { visible: true, locked: false },
+  excavations: { visible: true, locked: false },
+  "temporary-works": { visible: true, locked: false },
+  lifting: { visible: true, locked: false },
+  fire: { visible: true, locked: false },
+  environmental: { visible: true, locked: false },
+  dimensions: { visible: true, locked: false },
+  signage: { visible: true, locked: false },
+  annotations: { visible: true, locked: false },
+  hazards: { visible: true, locked: false },
+};
 
 interface GameState {
   screen: Screen;
@@ -63,6 +114,9 @@ interface GameState {
   durationMs: number;
   items: PlacedItem[];
   selectedTypeId: string | null;
+  selectedItemIds: string[];
+  activeTool: CadToolId;
+  stampPlaceableId: string | null;
   rams: RamsEntry[];
   justifications: Justification[];
   phase1Complete: boolean;
@@ -79,16 +133,32 @@ interface GameState {
   score: ScoreBreakdown | null;
   now: number;
   toast: string | null;
+  gridOn: boolean;
+  snapOn: boolean;
+  units: "m" | "mm";
+  layers: LayerState;
+  past: PlacedItem[][];
+  future: PlacedItem[][];
+  saveStatus: SaveStatus;
+  lastSavedAt: number | null;
+  outcomes: PlanningOutcome[];
+  showOutcomes: boolean;
 
   setScreen: (s: Screen) => void;
   setDemoMode: (v: boolean) => void;
   startScenario: (id: ScenarioId) => void;
   setPhase: (p: PhaseId) => void;
   setSelectedType: (id: string | null) => void;
+  setActiveTool: (t: CadToolId) => void;
+  setStampPlaceable: (id: string | null) => void;
+  setSelectedItemIds: (ids: string[]) => void;
   placeItem: (typeId: string, x: number, y: number) => void;
+  addCadItem: (item: Omit<PlacedItem, "id"> & { id?: string }) => void;
   removeItem: (id: string) => void;
+  removeSelected: () => void;
   moveItem: (id: string, x: number, y: number) => void;
   rotateItem: (id: string) => void;
+  updateItem: (id: string, patch: Partial<PlacedItem>) => void;
   clearItemsOfType: (typeId: string) => void;
   placeEstablishmentKit: () => void;
   placeMainWorksKit: () => void;
@@ -110,6 +180,18 @@ interface GameState {
   submit: () => void;
   reset: () => void;
   remainingMs: () => number;
+  pushHistory: () => void;
+  undo: () => void;
+  redo: () => void;
+  setGridOn: (v: boolean) => void;
+  setSnapOn: (v: boolean) => void;
+  setUnits: (u: "m" | "mm") => void;
+  setLayerVisible: (id: CadLayerId, v: boolean) => void;
+  setLayerLocked: (id: CadLayerId, v: boolean) => void;
+  refreshOutcomes: () => void;
+  markSaving: () => void;
+  markSaved: () => void;
+  duplicateSelected: () => void;
 }
 
 function emptyRams(hazardId: string): RamsEntry {
@@ -132,8 +214,7 @@ function uid(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/** Scenario-aware open-ground positions for starter kits */
-function kitPositions(scenarioId: ScenarioId): Record<string, { x: number; y: number; rot?: 0 | 90 }> {
+function kitPositions(scenarioId: ScenarioId): Record<string, { x: number; y: number; rot?: number }> {
   if (scenarioId === "highway") {
     return {
       hoarding: { x: 2, y: 8, rot: 0 },
@@ -193,7 +274,6 @@ function kitPositions(scenarioId: ScenarioId): Record<string, { x: number; y: nu
       "permit-station": { x: 25, y: 9 },
     };
   }
-  // urban default
   return {
     hoarding: { x: 5, y: 4 },
     "hoarding-2": { x: 10, y: 4 },
@@ -227,6 +307,27 @@ function kitPositions(scenarioId: ScenarioId): Record<string, { x: number; y: nu
   };
 }
 
+function withHistory(
+  get: () => GameState,
+  nextItems: PlacedItem[],
+  extra: Partial<GameState> = {},
+) {
+  const s = get();
+  const past = [...s.past.slice(-40), s.items];
+  const outcomes = evaluateOutcomes(nextItems);
+  useGameStore.setState({
+    past,
+    future: [],
+    items: nextItems,
+    outcomes,
+    saveStatus: "saving",
+    ...extra,
+  });
+  window.setTimeout(() => {
+    useGameStore.setState({ saveStatus: "saved", lastSavedAt: Date.now() });
+  }, 120);
+}
+
 export const useGameStore = create<GameState>()(
   persist(
     (set, get) => ({
@@ -238,6 +339,9 @@ export const useGameStore = create<GameState>()(
       durationMs: DEMO_SESSION_MS,
       items: [],
       selectedTypeId: null,
+      selectedItemIds: [],
+      activeTool: "select",
+      stampPlaceableId: null,
       rams: [],
       justifications: [],
       phase1Complete: false,
@@ -254,6 +358,16 @@ export const useGameStore = create<GameState>()(
       score: null,
       now: Date.now(),
       toast: null,
+      gridOn: true,
+      snapOn: true,
+      units: "m",
+      layers: { ...DEFAULT_LAYERS },
+      past: [],
+      future: [],
+      saveStatus: "idle",
+      lastSavedAt: null,
+      outcomes: [],
+      showOutcomes: true,
 
       setScreen: (s) => set({ screen: s }),
       setDemoMode: (v) =>
@@ -262,6 +376,10 @@ export const useGameStore = create<GameState>()(
           durationMs: v ? DEMO_SESSION_MS : SESSION_MS,
         }),
       setToast: (t) => set({ toast: t }),
+      setActiveTool: (t) => set({ activeTool: t }),
+      setStampPlaceable: (id) =>
+        set({ stampPlaceableId: id, activeTool: id ? "stamp" : get().activeTool }),
+      setSelectedItemIds: (ids) => set({ selectedItemIds: ids }),
 
       startScenario: (id) => {
         const scenario = getScenario(id);
@@ -274,6 +392,9 @@ export const useGameStore = create<GameState>()(
           startedAt: null,
           items: [],
           selectedTypeId: null,
+          selectedItemIds: [],
+          activeTool: "select",
+          stampPlaceableId: null,
           rams,
           justifications: [
             {
@@ -310,37 +431,124 @@ export const useGameStore = create<GameState>()(
           durationMs: get().demoMode ? DEMO_SESSION_MS : SESSION_MS,
           now: Date.now(),
           toast: null,
+          past: [],
+          future: [],
+          outcomes: [],
+          saveStatus: "idle",
+          layers: { ...DEFAULT_LAYERS },
         });
       },
 
-      setPhase: (p) => set({ phase: p, selectedTypeId: null }),
-      setSelectedType: (id) => set({ selectedTypeId: id }),
+      setPhase: (p) => set({ phase: p, selectedTypeId: null, activeTool: "select" }),
+      setSelectedType: (id) =>
+        set({ selectedTypeId: id, stampPlaceableId: id, activeTool: id ? "stamp" : "select" }),
 
       placeItem: (typeId, x, y) => {
         const id = uid(typeId);
-        set((s) => ({
-          items: [...s.items, { id, typeId, x, y, rot: 0 }],
-          toast: null,
-        }));
+        const next = [
+          ...get().items,
+          {
+            id,
+            typeId,
+            x,
+            y,
+            rot: 0,
+            kind: "stamp" as const,
+            layer: "annotations" as CadLayerId,
+          },
+        ];
+        withHistory(get, next, { selectedItemIds: [id], toast: null });
       },
 
-      removeItem: (id) =>
-        set((s) => ({ items: s.items.filter((i) => i.id !== id) })),
+      addCadItem: (item) => {
+        const prefix = item.toolId ?? item.typeId ?? "obj";
+        const id = item.id ?? uid(String(prefix));
+        const tool = item.toolId ? getCadTool(item.toolId as CadToolId) : undefined;
+        const full: PlacedItem = {
+          kind: item.kind ?? "stamp",
+          rot: item.rot ?? 0,
+          layer: item.layer ?? tool?.layer ?? "annotations",
+          needsTwDesign: item.needsTwDesign ?? tool?.needsTwDesign,
+          typeId: item.typeId,
+          x: item.x,
+          y: item.y,
+          id,
+          w: item.w,
+          h: item.h,
+          depth: item.depth,
+          toolId: item.toolId,
+          label: item.label,
+          material: item.material,
+          heightM: item.heightM,
+          routeWidth: item.routeWidth,
+          direction: item.direction,
+          points: item.points,
+          zoneCategory: item.zoneCategory,
+          justification: item.justification,
+          locked: item.locked,
+          dimValueM: item.dimValueM,
+          meta: item.meta,
+        };
+        const next = [...get().items, full];
+        withHistory(get, next, {
+          selectedItemIds: [id],
+          toast: full.needsTwDesign
+            ? "Item may require professional Temporary Works design"
+            : null,
+        });
+      },
 
-      moveItem: (id, x, y) =>
-        set((s) => ({
-          items: s.items.map((i) => (i.id === id ? { ...i, x, y } : i)),
-        })),
+      removeItem: (id) => {
+        const next = get().items.filter((i) => i.id !== id);
+        withHistory(get, next, {
+          selectedItemIds: get().selectedItemIds.filter((x) => x !== id),
+        });
+      },
 
-      rotateItem: (id) =>
-        set((s) => ({
-          items: s.items.map((i) =>
-            i.id === id ? { ...i, rot: i.rot === 0 ? 90 : 0 } : i,
-          ),
-        })),
+      removeSelected: () => {
+        const ids = new Set(get().selectedItemIds);
+        if (!ids.size) return;
+        const next = get().items.filter((i) => !ids.has(i.id) || i.locked);
+        withHistory(get, next, { selectedItemIds: [] });
+      },
 
-      clearItemsOfType: (typeId) =>
-        set((s) => ({ items: s.items.filter((i) => i.typeId !== typeId) })),
+      moveItem: (id, x, y) => {
+        const next = get().items.map((i) =>
+          i.id === id && !i.locked
+            ? {
+                ...i,
+                x,
+                y,
+                points: i.points
+                  ? i.points.map((p) => ({
+                      x: p.x + (x - i.x),
+                      y: p.y + (y - i.y),
+                    }))
+                  : i.points,
+              }
+            : i,
+        );
+        set({ items: next, saveStatus: "saving" });
+      },
+
+      rotateItem: (id) => {
+        const next = get().items.map((i) =>
+          i.id === id && !i.locked
+            ? { ...i, rot: (i.rot + 90) % 360 }
+            : i,
+        );
+        withHistory(get, next);
+      },
+
+      updateItem: (id, patch) => {
+        const next = get().items.map((i) => (i.id === id ? { ...i, ...patch } : i));
+        withHistory(get, next);
+      },
+
+      clearItemsOfType: (typeId) => {
+        const next = get().items.filter((i) => i.typeId !== typeId);
+        withHistory(get, next);
+      },
 
       placeEstablishmentKit: () => {
         const sid = get().scenarioId;
@@ -393,28 +601,33 @@ export const useGameStore = create<GameState>()(
           const key = keys[idx];
           const p = pos[key] ?? pos[typeId];
           if (!p) return;
-          // skip if type not in map for scenario (cctv optional)
           newItems.push({
             id: uid(typeId),
             typeId,
             x: p.x,
             y: p.y,
             rot: p.rot ?? 0,
+            kind: "stamp",
+            layer:
+              typeId.startsWith("welfare") || typeId === "induction" || typeId === "first-aid"
+                ? "welfare"
+                : typeId === "hoarding" || typeId === "gate"
+                  ? "hoarding"
+                  : typeId === "ped-route"
+                    ? "pedestrian"
+                    : typeId === "vehicle-route"
+                      ? "roads"
+                      : typeId === "assembly" || typeId === "fire-point" || typeId === "emerg-route"
+                        ? "fire"
+                        : "annotations",
           });
         });
-        set((s) => ({
-          items: [
-            ...s.items.filter(
-              (i) => !establishment.includes(i.typeId) || i.typeId === "hoarding",
-            ).filter((i) => {
-              // replace establishment types cleanly
-              const estTypes = new Set(establishment);
-              return !estTypes.has(i.typeId);
-            }),
-            ...newItems,
-          ],
-          toast: "Establishment kit placed — adjust positions as needed (Reg 17/18 + welfare)",
-        }));
+        const estTypes = new Set(establishment);
+        const kept = get().items.filter((i) => !estTypes.has(i.typeId));
+        withHistory(get, [...kept, ...newItems], {
+          toast:
+            "Establishment kit placed — adjust with CAD tools (Reg 17/18 + welfare)",
+        });
       },
 
       placeMainWorksKit: () => {
@@ -443,15 +656,31 @@ export const useGameStore = create<GameState>()(
             x: p.x,
             y: p.y,
             rot: p.rot ?? 0,
+            kind: "stamp",
+            layer:
+              typeId === "crane"
+                ? "lifting"
+                : typeId === "exc-support" ||
+                    typeId === "propping" ||
+                    typeId === "scaffold" ||
+                    typeId === "formwork"
+                  ? "temporary-works"
+                  : "annotations",
+            needsTwDesign:
+              typeId === "crane" ||
+              typeId === "scaffold" ||
+              typeId === "propping" ||
+              typeId === "formwork",
           });
         }
-        set((s) => ({
-          items: [
-            ...s.items.filter((i) => !types.includes(i.typeId)),
-            ...newItems,
-          ],
-          toast: "Main works / Temporary Works kit placed — verify against soft ground and services",
-        }));
+        withHistory(
+          get,
+          [...get().items.filter((i) => !types.includes(i.typeId)), ...newItems],
+          {
+            toast:
+              "Main works / Temporary Works kit placed — verify soft ground and services",
+          },
+        );
       },
 
       upsertRams: (entry) =>
@@ -459,14 +688,12 @@ export const useGameStore = create<GameState>()(
           rams: s.rams.map((r) =>
             r.hazardId === entry.hazardId ? { ...r, ...entry } : r,
           ),
+          saveStatus: "saving",
         })),
 
       addJustification: (j) =>
         set((s) => ({
-          justifications: [
-            ...s.justifications,
-            { ...j, id: `j-${Date.now()}` },
-          ],
+          justifications: [...s.justifications, { ...j, id: `j-${Date.now()}` }],
         })),
 
       updateJustification: (id, patch) =>
@@ -474,6 +701,7 @@ export const useGameStore = create<GameState>()(
           justifications: s.justifications.map((j) =>
             j.id === id ? { ...j, ...patch } : j,
           ),
+          saveStatus: "saving",
         })),
 
       removeJustification: (id) =>
@@ -523,6 +751,7 @@ export const useGameStore = create<GameState>()(
         const s = get();
         if (!s.scenarioId) return;
         const scenario = getScenario(s.scenarioId);
+        const outcomes = evaluateOutcomes(s.items);
         const score = computeScore({
           scenario,
           phase: s.phase,
@@ -535,8 +764,9 @@ export const useGameStore = create<GameState>()(
           twRegister: s.twRegister,
           emergencyProcedures: s.emergencyProcedures,
           hsFileNotes: s.hsFileNotes,
+          outcomes,
         });
-        set({ score, screen: "report", toast: null });
+        set({ score, outcomes, screen: "report", toast: null, saveStatus: "saved" });
       },
 
       reset: () =>
@@ -547,6 +777,9 @@ export const useGameStore = create<GameState>()(
           startedAt: null,
           items: [],
           selectedTypeId: null,
+          selectedItemIds: [],
+          activeTool: "select",
+          stampPlaceableId: null,
           rams: [],
           justifications: [],
           phase1Complete: false,
@@ -563,10 +796,83 @@ export const useGameStore = create<GameState>()(
           score: null,
           now: Date.now(),
           toast: null,
+          past: [],
+          future: [],
+          outcomes: [],
+          saveStatus: "idle",
         }),
+
+      pushHistory: () => {
+        const s = get();
+        set({
+          past: [...s.past.slice(-40), s.items.map((i) => ({ ...i }))],
+          future: [],
+          outcomes: evaluateOutcomes(s.items),
+          saveStatus: "saved",
+          lastSavedAt: Date.now(),
+        });
+      },
+
+      undo: () => {
+        const s = get();
+        if (!s.past.length) return;
+        const prev = s.past[s.past.length - 1];
+        set({
+          past: s.past.slice(0, -1),
+          future: [s.items, ...s.future].slice(0, 40),
+          items: prev,
+          outcomes: evaluateOutcomes(prev),
+          selectedItemIds: [],
+          saveStatus: "saved",
+        });
+      },
+
+      redo: () => {
+        const s = get();
+        if (!s.future.length) return;
+        const [next, ...rest] = s.future;
+        set({
+          past: [...s.past, s.items],
+          future: rest,
+          items: next,
+          outcomes: evaluateOutcomes(next),
+          selectedItemIds: [],
+          saveStatus: "saved",
+        });
+      },
+
+      setGridOn: (v) => set({ gridOn: v }),
+      setSnapOn: (v) => set({ snapOn: v }),
+      setUnits: (u) => set({ units: u }),
+      setLayerVisible: (id, v) =>
+        set((s) => ({ layers: { ...s.layers, [id]: { ...s.layers[id], visible: v } } })),
+      setLayerLocked: (id, v) =>
+        set((s) => ({ layers: { ...s.layers, [id]: { ...s.layers[id], locked: v } } })),
+      refreshOutcomes: () => set({ outcomes: evaluateOutcomes(get().items) }),
+      markSaving: () => set({ saveStatus: "saving" }),
+      markSaved: () => set({ saveStatus: "saved", lastSavedAt: Date.now() }),
+      duplicateSelected: () => {
+        const s = get();
+        const copies: PlacedItem[] = [];
+        for (const id of s.selectedItemIds) {
+          const it = s.items.find((i) => i.id === id);
+          if (!it || it.locked) continue;
+          copies.push({
+            ...it,
+            id: uid(it.typeId || "copy"),
+            x: it.x + 1,
+            y: it.y + 1,
+            points: it.points?.map((p) => ({ x: p.x + 1, y: p.y + 1 })),
+          });
+        }
+        if (!copies.length) return;
+        withHistory(get, [...s.items, ...copies], {
+          selectedItemIds: copies.map((c) => c.id),
+        });
+      },
     }),
     {
-      name: "cdm-site-planner-v2",
+      name: "cdm-site-planner-v3",
       partialize: (s) => ({
         scenarioId: s.scenarioId,
         phase: s.phase,
@@ -588,6 +894,10 @@ export const useGameStore = create<GameState>()(
         emergencyResponses: s.emergencyResponses,
         screen: s.screen === "report" ? "report" : s.screen,
         score: s.score,
+        gridOn: s.gridOn,
+        snapOn: s.snapOn,
+        units: s.units,
+        layers: s.layers,
       }),
     },
   ),

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { EMERGENCIES, PHASES, type Scenario } from "@/lib/cdm-data";
 import { useGameStore, type HierarchyLevel } from "@/store/game-store";
 import { Badge, Button, Input, Label, Textarea } from "@/components/ui";
-import { SiteCanvas } from "@/components/SiteCanvas";
+import { CadWorkspace } from "@/components/cad/CadWorkspace";
 import { LiveScorePreview, RegChecklist } from "@/components/RegChecklist";
 import { cn } from "@/lib/utils";
 import {
@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   ClipboardList,
   FileText,
-  Layers,
   Shield,
   Wand2,
 } from "lucide-react";
@@ -32,16 +31,16 @@ export function Phase1Panel({ scenario }: { scenario: Scenario }) {
   const placeEstablishmentKit = useGameStore((s) => s.placeEstablishmentKit);
 
   return (
-    <div className="flex flex-col gap-4 min-h-0 flex-1">
+    <div className="flex flex-col gap-3 min-h-0 flex-1">
       <Callout>
         Establish welfare, perimeter security, safe access and induction before
         any groundworks. Peak workforce:{" "}
-        <strong className="text-fg">{scenario.peakWorkforce}</strong>. Size
-        welfare accordingly (Schedule 2).
+        <strong className="text-fg">{scenario.peakWorkforce}</strong>. Use the
+        CAD palette to draw boundaries, routes and place facilities (Schedule 2).
       </Callout>
-      <div className="grid lg:grid-cols-[1fr_260px] gap-4 min-h-0 flex-1">
-        <SiteCanvas scenario={scenario} />
-        <aside className="space-y-3">
+      <div className="grid lg:grid-cols-[1fr_240px] gap-3 min-h-0 flex-1">
+        <CadWorkspace scenario={scenario} />
+        <aside className="space-y-3 overflow-y-auto max-h-[70vh] lg:max-h-none">
           <Button
             variant="secondary"
             size="sm"
@@ -51,8 +50,8 @@ export function Phase1Panel({ scenario }: { scenario: Scenario }) {
             <Wand2 className="size-3.5" /> Place establishment starter kit
           </Button>
           <p className="text-[11px] text-subtle leading-snug -mt-1">
-            Seeds welfare, hoarding, access and emergency points. Drag to
-            refine — still score for your justifications.
+            Seeds welfare, hoarding, access and emergency points. Refine with CAD
+            tools — still score for justifications.
           </p>
           <SectionTitle icon={Shield}>Regs 16–35 checklist</SectionTitle>
           <RegChecklist />
@@ -118,10 +117,9 @@ export function Phase2Panel({ scenario }: { scenario: Scenario }) {
     <div className="flex flex-col gap-4 min-h-0 flex-1 overflow-hidden">
       <Callout>
         Assess at least 4 significant hazards. Prefer elimination / engineering
-        controls over PPE-only. Link Temporary Works to BS 5975 (design brief,
-        check category, permit to load/strike).
+        controls over PPE. Reference BS 5975 for Temporary Works.
       </Callout>
-      <div className="grid lg:grid-cols-2 gap-4 overflow-y-auto min-h-0 flex-1 pr-1">
+      <div className="flex-1 overflow-y-auto space-y-3 pr-1">
         {scenario.hazards.map((h) => {
           const entry = rams.find((r) => r.hazardId === h.id);
           if (!entry) return null;
@@ -129,70 +127,41 @@ export function Phase2Panel({ scenario }: { scenario: Scenario }) {
             <div
               key={h.id}
               className={cn(
-                "rounded-[var(--radius-lg)] border p-4 space-y-3",
-                entry.included
-                  ? "border-primary/40 bg-surface"
-                  : "border-border bg-surface-2/50",
+                "rounded-xl border bg-surface p-4 card-elevated",
+                entry.included ? "border-primary/40" : "border-border",
               )}
             >
-              <div className="flex items-start justify-between gap-2">
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-1 size-4 accent-[var(--color-primary)]"
+                  checked={entry.included}
+                  onChange={(e) =>
+                    upsertRams({ hazardId: h.id, included: e.target.checked })
+                  }
+                />
                 <div>
-                  <div className="font-medium text-fg">{h.name}</div>
+                  <div className="font-semibold text-fg">{h.name}</div>
                   <div className="text-xs text-subtle">
-                    Regs {h.regs.join(", ")} · Suggested:{" "}
-                    {h.suggestedControls.slice(0, 2).join("; ")}
+                    Focus regs: {h.regs.join(", ")}
                   </div>
                 </div>
-                <label className="flex items-center gap-1.5 text-xs text-muted shrink-0 min-h-11">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[var(--color-primary)]"
-                    checked={entry.included}
-                    onChange={(e) =>
-                      upsertRams({ hazardId: h.id, included: e.target.checked })
-                    }
-                  />
-                  Include
-                </label>
-              </div>
+              </label>
               {entry.included && (
-                <>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <Label>Likelihood (1–5)</Label>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={5}
-                        value={entry.likelihood}
-                        onChange={(e) =>
-                          upsertRams({
-                            hazardId: h.id,
-                            likelihood: Number(e.target.value),
-                          })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <Label>Severity (1–5)</Label>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={5}
-                        value={entry.severity}
-                        onChange={(e) =>
-                          upsertRams({
-                            hazardId: h.id,
-                            severity: Number(e.target.value),
-                          })
-                        }
-                      />
-                    </div>
+                <div className="mt-3 grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <Label>Who might be harmed</Label>
+                    <Input
+                      value={entry.whoHarmed}
+                      onChange={(e) =>
+                        upsertRams({ hazardId: h.id, whoHarmed: e.target.value })
+                      }
+                    />
                   </div>
                   <div>
-                    <Label>Hierarchy of controls</Label>
+                    <Label>Hierarchy level</Label>
                     <select
-                      className="h-11 w-full rounded-[var(--radius-md)] border border-border bg-bg px-3 text-sm text-fg"
+                      className="h-11 w-full rounded-md border border-border bg-surface px-3 text-sm"
                       value={entry.hierarchyLevel}
                       onChange={(e) =>
                         upsertRams({
@@ -201,28 +170,27 @@ export function Phase2Panel({ scenario }: { scenario: Scenario }) {
                         })
                       }
                     >
-                      {HIERARCHY.map((hLevel) => (
-                        <option key={hLevel.id} value={hLevel.id}>
-                          {hLevel.label}
+                      {HIERARCHY.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.label}
                         </option>
                       ))}
                     </select>
                   </div>
-                  <div>
-                    <Label>Control measures</Label>
+                  <div className="sm:col-span-2">
+                    <Label>Controls</Label>
                     <Textarea
                       value={entry.controls}
-                      placeholder="Describe controls (prefer engineering over PPE)…"
                       onChange={(e) =>
                         upsertRams({ hazardId: h.id, controls: e.target.value })
                       }
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <Label>Method statement steps</Label>
                     <Textarea
                       value={entry.methodSteps}
-                      placeholder="Sequence, competence, plant, permits, emergency stop…"
+                      placeholder="Sequence of work, permits, inspections…"
                       onChange={(e) =>
                         upsertRams({
                           hazardId: h.id,
@@ -231,40 +199,10 @@ export function Phase2Panel({ scenario }: { scenario: Scenario }) {
                       }
                     />
                   </div>
-                  <div className="grid sm:grid-cols-2 gap-2">
-                    <div>
-                      <Label>Reg / standard refs</Label>
-                      <Input
-                        value={entry.regRefs}
-                        placeholder="e.g. Reg 22, BS 5975 CAT 2"
-                        onChange={(e) =>
-                          upsertRams({
-                            hazardId: h.id,
-                            regRefs: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                    <div>
-                      <Label>Monitoring</Label>
-                      <Input
-                        value={entry.monitoring}
-                        placeholder="Shift inspections, TWC checks…"
-                        onChange={(e) =>
-                          upsertRams({
-                            hazardId: h.id,
-                            monitoring: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
                   <div>
                     <Label>Residual risk</Label>
                     <Textarea
-                      className="min-h-[60px]"
                       value={entry.residualRisk}
-                      placeholder="What remains and how it is accepted / monitored…"
                       onChange={(e) =>
                         upsertRams({
                           hazardId: h.id,
@@ -273,71 +211,74 @@ export function Phase2Panel({ scenario }: { scenario: Scenario }) {
                       }
                     />
                   </div>
-                </>
+                  <div>
+                    <Label>Reg / standard refs</Label>
+                    <Input
+                      value={entry.regRefs}
+                      placeholder="e.g. Reg 22, BS 5975"
+                      onChange={(e) =>
+                        upsertRams({ hazardId: h.id, regRefs: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
               )}
             </div>
           );
         })}
-      </div>
-      <div className="grid lg:grid-cols-2 gap-4 border-t border-border pt-4">
-        <div className="space-y-2">
-          <SectionTitle icon={ClipboardList}>
-            Temporary Works Register
-          </SectionTitle>
-          <label className="flex items-start gap-2 text-sm text-muted">
+
+        <div className="rounded-xl border border-border bg-surface p-4">
+          <label className="flex items-start gap-2 text-sm cursor-pointer">
             <input
               type="checkbox"
               className="mt-1 size-4 accent-[var(--color-primary)]"
               checked={twRegister}
               onChange={(e) => setTwRegister(e.target.checked)}
             />
-            TW Register opened: items listed with designer, checker, category,
-            status (BS 5975).
+            <span>
+              Temporary Works Register in place (design check, permit to load,
+              inspection) — BS 5975
+            </span>
           </label>
           <Textarea
+            className="mt-2"
+            placeholder="TW categories on this project…"
             value={twRegisterNotes}
-            placeholder="List key TW items (excavation support, crane base, formwork…) and check category…"
             onChange={(e) => setTwRegister(twRegister, e.target.value)}
           />
+        </div>
+
+        {justifications[2] && (
           <div>
-            <Label>TW justification</Label>
+            <Label>
+              {justifications[2].topic} ({justifications[2].regRef})
+            </Label>
             <Textarea
-              value={
-                justifications.find((j) => j.id === "j-default-3")?.text ?? ""
-              }
-              placeholder="How will Temporary Works be controlled under Reg 19 / BS 5975?"
+              value={justifications[2].text}
               onChange={(e) =>
-                updateJustification("j-default-3", { text: e.target.value })
+                updateJustification(justifications[2].id, {
+                  text: e.target.value,
+                })
               }
             />
           </div>
-        </div>
-        <div className="space-y-3 flex flex-col justify-end">
+        )}
+
+        <div className="flex flex-wrap items-center gap-3">
           <Badge tone={included >= 4 ? "success" : "warn"}>
-            {included} hazards included (min 4)
+            {included} hazards assessed
           </Badge>
-          <label className="flex items-start gap-2 text-sm text-muted">
+          <label className="flex items-center gap-2 text-sm text-muted">
             <input
               type="checkbox"
-              className="mt-1 size-4 accent-[var(--color-primary)]"
               checked={phase2Complete}
               onChange={(e) => setPhase2Complete(e.target.checked)}
             />
-            RAMS are proportionate and ready to support the Construction Phase
-            Plan (Reg 12).
+            RAMS complete for assessed hazards
           </label>
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setPhase(1)}>
-              Back
-            </Button>
-            <Button
-              className="flex-1"
-              disabled={!phase2Complete || included < 4}
-              onClick={() => setPhase(3)}
-            >
-              Continue to Layout
-            </Button>
-          </div>
+          <Button disabled={!phase2Complete || included < 4} onClick={() => setPhase(3)}>
+            Continue to Part 4 layout
+          </Button>
         </div>
       </div>
     </div>
@@ -345,57 +286,60 @@ export function Phase2Panel({ scenario }: { scenario: Scenario }) {
 }
 
 export function Phase3Panel({ scenario }: { scenario: Scenario }) {
-  const setPhase = useGameStore((s) => s.setPhase);
-  const setPhase3Complete = useGameStore((s) => s.setPhase3Complete);
   const phase3Complete = useGameStore((s) => s.phase3Complete);
-  const injectEmergencies = useGameStore((s) => s.injectEmergencies);
-  const emergenciesInjected = useGameStore((s) => s.emergenciesInjected);
+  const setPhase3Complete = useGameStore((s) => s.setPhase3Complete);
+  const setPhase = useGameStore((s) => s.setPhase);
   const placeMainWorksKit = useGameStore((s) => s.placeMainWorksKit);
+  const outcomes = useGameStore((s) => s.outcomes);
 
   return (
-    <div className="flex flex-col gap-4 min-h-0 flex-1">
+    <div className="flex flex-col gap-3 min-h-0 flex-1">
       <Callout>
-        Complete the construction phase layout addressing Part 4. Ensure
-        traffic segregation, Temporary Works, emergency routes, fire points,
-        services marking and lighting. Critical gaps will reduce your score.
+        Draw and place Part 4 controls: traffic, excavations, Temporary Works,
+        lifting envelopes, emergency routes. Dimensions and hatch zones improve
+        clarity. Critical spatial conflicts block a clean pass.
       </Callout>
-      <div className="grid lg:grid-cols-[1fr_240px] gap-4 min-h-0 flex-1">
-        <SiteCanvas scenario={scenario} />
-        <aside className="space-y-3">
+      <div className="grid lg:grid-cols-[1fr_220px] gap-3 min-h-0 flex-1">
+        <CadWorkspace scenario={scenario} />
+        <aside className="space-y-3 overflow-y-auto">
           <Button
             variant="secondary"
             size="sm"
             className="w-full"
             onClick={() => placeMainWorksKit()}
           >
-            <Layers className="size-3.5" /> Place main works / TW kit
+            <Wand2 className="size-3.5" /> Place main works kit
           </Button>
-          <SectionTitle icon={Shield}>Compliance board</SectionTitle>
           <RegChecklist />
           <LiveScorePreview />
+          {outcomes.filter((o) => o.severity === "critical").length > 0 && (
+            <div className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-xs text-fg">
+              <strong>Critical failures open</strong>
+              <ul className="mt-1 space-y-1 text-muted">
+                {outcomes
+                  .filter((o) => o.severity === "critical")
+                  .map((o) => (
+                    <li key={o.id}>· {o.title}</li>
+                  ))}
+              </ul>
+            </div>
+          )}
           <label className="flex items-start gap-2 text-sm text-muted">
             <input
               type="checkbox"
-              className="mt-1 size-4 accent-[var(--color-primary)]"
+              className="mt-1"
               checked={phase3Complete}
               onChange={(e) => setPhase3Complete(e.target.checked)}
             />
-            Layout is sufficiently developed for construction phase works.
+            Layout addresses CDM Part 4 requirements for this scenario
           </label>
-          <div className="flex flex-col gap-2">
-            <Button variant="secondary" onClick={() => setPhase(2)}>
-              Back to RAMS
-            </Button>
-            <Button
-              disabled={!phase3Complete}
-              onClick={() => {
-                if (!emergenciesInjected) injectEmergencies();
-                setPhase(4);
-              }}
-            >
-              Continue to Emergency
-            </Button>
-          </div>
+          <Button
+            className="w-full"
+            disabled={!phase3Complete}
+            onClick={() => setPhase(4)}
+          >
+            Continue to emergencies
+          </Button>
         </aside>
       </div>
     </div>
@@ -403,157 +347,131 @@ export function Phase3Panel({ scenario }: { scenario: Scenario }) {
 }
 
 export function Phase4Panel({ scenario }: { scenario: Scenario }) {
-  const setPhase = useGameStore((s) => s.setPhase);
+  const injectEmergencies = useGameStore((s) => s.injectEmergencies);
+  const emergenciesInjected = useGameStore((s) => s.emergenciesInjected);
   const emergencyIds = useGameStore((s) => s.emergencyIds);
-  const emergencyResponses = useGameStore((s) => s.emergencyResponses);
-  const saveEmergencyResponse = useGameStore((s) => s.saveEmergencyResponse);
   const activeEmergencyId = useGameStore((s) => s.activeEmergencyId);
   const setActiveEmergency = useGameStore((s) => s.setActiveEmergency);
+  const emergencyResponses = useGameStore((s) => s.emergencyResponses);
+  const saveEmergencyResponse = useGameStore((s) => s.saveEmergencyResponse);
   const emergencyProcedures = useGameStore((s) => s.emergencyProcedures);
   const setEmergencyProcedures = useGameStore((s) => s.setEmergencyProcedures);
   const hsFileNotes = useGameStore((s) => s.hsFileNotes);
   const setHsFileNotes = useGameStore((s) => s.setHsFileNotes);
   const submit = useGameStore((s) => s.submit);
-  const injectEmergencies = useGameStore((s) => s.injectEmergencies);
-  const emergenciesInjected = useGameStore((s) => s.emergenciesInjected);
 
   useEffect(() => {
     if (!emergenciesInjected) injectEmergencies();
   }, [emergenciesInjected, injectEmergencies]);
 
-  const emergencies = emergencyIds
-    .map((id) => EMERGENCIES.find((e) => e.id === id))
-    .filter(Boolean);
+  const active = EMERGENCIES.find((e) => e.id === activeEmergencyId);
+  const resp = emergencyResponses.find((r) => r.emergencyId === activeEmergencyId);
 
   return (
     <div className="flex flex-col gap-4 min-h-0 flex-1 overflow-y-auto">
       <Callout tone="warn">
-        Two unplanned emergencies have been injected. Document site-wide
-        emergency procedures, respond to each event, update the layout if
-        needed, and record H&S File residual notes. Scenario: {scenario.title}.
+        Two random emergencies for <strong>{scenario.title}</strong>. Document
+        actions against Regs 30–32 and update the plan if needed.
       </Callout>
-
       <div className="grid lg:grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <SectionTitle icon={AlertTriangle}>
-            Emergency procedures (Regs 30–32)
-          </SectionTitle>
-          <Textarea
-            className="min-h-[120px]"
-            value={emergencyProcedures}
-            placeholder="Alarm, evacuation, assembly points, fire, first aid, who is called, muster, routes…"
-            onChange={(e) => setEmergencyProcedures(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <SectionTitle icon={FileText}>H&S File residual notes</SectionTitle>
-          <Textarea
-            className="min-h-[120px]"
-            value={hsFileNotes}
-            placeholder="Buried services, structural principles, residual risks for future works / demobilisation sequence…"
-            onChange={(e) => setHsFileNotes(e.target.value)}
-          />
-        </div>
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-4">
-        {emergencies.map((em) => {
-          if (!em) return null;
-          const resp = emergencyResponses.find(
-            (r) => r.emergencyId === em.id,
-          ) ?? {
-            emergencyId: em.id,
-            actions: "",
-            justification: "",
-            layoutUpdated: false,
-          };
-          const active = activeEmergencyId === em.id;
-          return (
-            <div
-              key={em.id}
-              className={cn(
-                "rounded-[var(--radius-lg)] border p-4 space-y-3",
-                active
-                  ? "border-danger/50 bg-danger/5"
-                  : "border-border bg-surface",
-              )}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <Badge tone="danger">Emergency</Badge>
-                  <h3 className="font-medium text-fg mt-1">{em.title}</h3>
-                  <p className="text-xs text-muted mt-1">{em.description}</p>
-                  <p className="text-[11px] text-subtle mt-1">
-                    Regs {em.regs.join(", ")} · Expected themes:{" "}
-                    {em.expectedActions.slice(0, 2).join("; ")}…
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setActiveEmergency(active ? null : em.id)}
+        <div className="space-y-3">
+          <SectionTitle icon={AlertTriangle}>Injected emergencies</SectionTitle>
+          <div className="flex flex-wrap gap-2">
+            {emergencyIds.map((id) => {
+              const e = EMERGENCIES.find((x) => x.id === id);
+              const done = emergencyResponses.some((r) => r.emergencyId === id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveEmergency(id)}
+                  className={cn(
+                    "rounded-lg border px-3 py-2 text-left text-sm min-h-11",
+                    activeEmergencyId === id
+                      ? "border-primary bg-primary/10"
+                      : "border-border bg-surface",
+                  )}
                 >
-                  {active ? "Hide" : "Focus"}
-                </Button>
+                  {e?.title}
+                  {done && (
+                    <CheckCircle2 className="inline size-3.5 ml-1 text-success" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {active && (
+            <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
+              <div className="font-semibold text-fg">{active.title}</div>
+              <p className="text-sm text-muted">{active.description}</p>
+              <div className="text-xs text-subtle">
+                Regs: {active.regs.join(", ")}
               </div>
-              <div>
-                <Label>Immediate actions & layout updates</Label>
-                <Textarea
-                  value={resp.actions}
-                  placeholder="Stop/evacuate, barriers, notifications, layout changes…"
-                  onChange={(e) =>
-                    saveEmergencyResponse({ ...resp, actions: e.target.value })
-                  }
-                />
-              </div>
-              <div>
-                <Label>Justification (regs, residual risk, SFARP)</Label>
-                <Textarea
-                  value={resp.justification}
-                  placeholder="Reference specific CDM regs and explain residual risk management…"
-                  onChange={(e) =>
-                    saveEmergencyResponse({
-                      ...resp,
-                      justification: e.target.value,
-                    })
-                  }
-                />
-              </div>
-              <label className="flex items-center gap-2 text-xs text-muted min-h-11">
+              <Label>Actions you take</Label>
+              <Textarea
+                value={resp?.actions ?? ""}
+                placeholder="Alarm, evacuate, muster, isolate, notify…"
+                onChange={(e) =>
+                  saveEmergencyResponse({
+                    emergencyId: active.id,
+                    actions: e.target.value,
+                    justification: resp?.justification ?? "",
+                    layoutUpdated: resp?.layoutUpdated ?? false,
+                  })
+                }
+              />
+              <Label>Justification / evidence</Label>
+              <Textarea
+                value={resp?.justification ?? ""}
+                onChange={(e) =>
+                  saveEmergencyResponse({
+                    emergencyId: active.id,
+                    actions: resp?.actions ?? "",
+                    justification: e.target.value,
+                    layoutUpdated: resp?.layoutUpdated ?? false,
+                  })
+                }
+              />
+              <label className="flex items-center gap-2 text-sm text-muted">
                 <input
                   type="checkbox"
-                  className="size-4 accent-[var(--color-primary)]"
-                  checked={resp.layoutUpdated}
+                  checked={resp?.layoutUpdated ?? false}
                   onChange={(e) =>
                     saveEmergencyResponse({
-                      ...resp,
+                      emergencyId: active.id,
+                      actions: resp?.actions ?? "",
+                      justification: resp?.justification ?? "",
                       layoutUpdated: e.target.checked,
                     })
                   }
                 />
-                Layout / procedures updated on plan
+                Layout / routes updated on plan
               </label>
             </div>
-          );
-        })}
-      </div>
-
-      <div className="rounded-[var(--radius-lg)] border border-border bg-surface p-3">
-        <div className="text-sm font-medium text-fg mb-2">
-          Optional: adjust layout after emergencies
+          )}
         </div>
-        <div className="min-h-[280px]">
-          <SiteCanvas scenario={scenario} />
+        <div className="space-y-3">
+          <SectionTitle icon={ClipboardList}>Standing procedures</SectionTitle>
+          <Textarea
+            value={emergencyProcedures}
+            placeholder="Site-wide emergency procedures (Regs 30–32)…"
+            className="min-h-[140px]"
+            onChange={(e) => setEmergencyProcedures(e.target.value)}
+          />
+          <SectionTitle icon={FileText}>H&S File residual notes</SectionTitle>
+          <Textarea
+            value={hsFileNotes}
+            placeholder="Information for future work / residual risks…"
+            onChange={(e) => setHsFileNotes(e.target.value)}
+          />
+          <LiveScorePreview />
+          <Button className="w-full" size="lg" onClick={() => submit()}>
+            Submit Construction Phase Plan for scoring
+          </Button>
         </div>
       </div>
-
-      <div className="flex flex-wrap gap-2 justify-between items-center pb-4">
-        <Button variant="secondary" onClick={() => setPhase(3)}>
-          Back to layout
-        </Button>
-        <Button variant="success" size="lg" onClick={() => submit()}>
-          <CheckCircle2 className="size-4" /> Submit plan for scoring
-        </Button>
+      <div className="rounded-xl border border-border overflow-hidden min-h-[320px]">
+        <CadWorkspace scenario={scenario} />
       </div>
     </div>
   );
@@ -562,39 +480,35 @@ export function Phase4Panel({ scenario }: { scenario: Scenario }) {
 export function PhaseTabs() {
   const phase = useGameStore((s) => s.phase);
   const setPhase = useGameStore((s) => s.setPhase);
-  const p1 = useGameStore((s) => s.phase1Complete);
-  const p2 = useGameStore((s) => s.phase2Complete);
-  const p3 = useGameStore((s) => s.phase3Complete);
+  const phase1Complete = useGameStore((s) => s.phase1Complete);
+  const phase2Complete = useGameStore((s) => s.phase2Complete);
+  const phase3Complete = useGameStore((s) => s.phase3Complete);
 
   return (
     <div className="flex gap-1 overflow-x-auto pb-1">
       {PHASES.map((p) => {
-        const locked =
-          (p.id === 2 && !p1) || (p.id === 3 && !p2) || (p.id === 4 && !p3);
-        const done =
-          (p.id === 1 && p1) || (p.id === 2 && p2) || (p.id === 3 && p3);
+        const unlocked =
+          p.id === 1 ||
+          (p.id === 2 && phase1Complete) ||
+          (p.id === 3 && phase2Complete) ||
+          (p.id === 4 && phase3Complete);
         return (
           <button
             key={p.id}
             type="button"
-            disabled={locked && p.id > phase}
-            onClick={() => {
-              if (!locked || p.id <= phase) setPhase(p.id);
-            }}
+            disabled={!unlocked && p.id > phase}
+            onClick={() => unlocked && setPhase(p.id)}
             className={cn(
-              "shrink-0 rounded-[var(--radius-md)] px-3 py-2 text-left text-xs border transition-colors min-w-[140px] min-h-11",
+              "shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold border min-h-9",
               phase === p.id
-                ? "border-primary bg-primary/15 text-fg"
-                : locked && p.id > phase
-                  ? "border-border bg-surface-2/40 text-subtle opacity-60"
-                  : "border-border bg-surface-2 text-muted hover:text-fg",
+                ? "bg-primary text-primary-fg border-primary"
+                : unlocked
+                  ? "bg-surface text-fg border-border"
+                  : "bg-surface-2 text-subtle border-border opacity-60",
             )}
+            title={p.title}
           >
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold">Phase {p.id}</span>
-              {done && <CheckCircle2 className="size-3 text-success" />}
-            </div>
-            <div className="text-[11px] opacity-80">{p.short}</div>
+            {p.id}. {p.title.split("—")[0].trim()}
           </button>
         );
       })}
@@ -612,26 +526,27 @@ function Callout({
   return (
     <div
       className={cn(
-        "rounded-[var(--radius-md)] border px-3 py-2.5 text-sm leading-relaxed",
-        tone === "info" && "border-info/30 bg-info/10 text-muted",
-        tone === "warn" && "border-warn/30 bg-warn/10 text-muted",
+        "rounded-lg border px-3 py-2 text-sm leading-relaxed",
+        tone === "warn"
+          ? "border-warn/30 bg-warn/10 text-fg"
+          : "border-info/25 bg-info/10 text-fg",
       )}
     >
-      <span className="text-fg">{children}</span>
+      {children}
     </div>
   );
 }
 
 function SectionTitle({
-  children,
   icon: Icon,
+  children,
 }: {
-  children: React.ReactNode;
   icon: React.ComponentType<{ className?: string }>;
+  children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-2 text-sm font-medium text-fg">
-      <Icon className="size-4 text-primary" />
+    <div className="flex items-center gap-1.5 text-xs font-bold text-fg">
+      <Icon className="size-3.5 text-primary" />
       {children}
     </div>
   );
