@@ -1,44 +1,86 @@
-# Delegate User Guide — Construction Phase Planning Challenge
+# User Guide — Construction Phase Planning Challenge
 
-## Goal
+## What this is
 
-Act as **Principal Contractor**. Plan the construction phase so far as is reasonably practicable under **CDM 2015**, score **≥ 80%**, and clear any **critical spatial failures**.
+An SMSTS / CDM 2015 educational planner. You act as Principal Contractor: establish the site, write RAMS, draw a construction phase plan with CAD-style tools, then respond to emergencies. Pass mark **80%**. Unresolved **critical spatial failures** block a clean pass.
 
-## Flow
+## Quick start
 
-1. Choose a scenario (Urban / Highway / Industrial).  
-2. Read the briefing and site constraints.  
-3. **Phase 1 — Establishment:** draw perimeter, place welfare, access, emergency points.  
-4. **Phase 2 — RAMS:** assess ≥4 hazards with hierarchy of controls.  
-5. **Phase 3 — Part 4 layout:** excavations, TW, lifting, routes, dimensions.  
-6. **Phase 4 — Emergencies:** respond to two random events.  
-7. Submit for scoring.
+1. Choose a scenario (Urban, Highway, or Industrial).
+2. Read the briefing, then **Enter site · start clock**.
+3. Complete four stages in order.
+4. Submit for a scored debrief.
 
-## CAD workspace (original design)
+## CAD site plan workspace
 
-| Area | Use |
+### Layout
+
+- **Command bar** — undo/redo, select, delete, duplicate, zoom, grid, snap, units, radius overlay, export, help, submit  
+- **Left palette** — grouped tools (select, boundaries, roads, bases, excavations, signs, welfare, plant, draw) + object catalogue  
+- **Canvas** — site grid (1 cell = 1 m), locked site constraints, north arrow, scale  
+- **Right panel** — Properties / Safety / Evidence / Outcome / Comments + layers + background import  
+- **Status bar** — cursor, tool, snap, selection, completeness, warnings, save state  
+
+### Drawing
+
+| Action | How |
 | --- | --- |
-| Top bar | Undo/redo, select, delete, zoom, grid, snap, export, submit |
-| Left palette | Grouped tools: boundaries, roads, bases, excavations, signs, draw |
-| Catalogue | Stamp existing CDM placeables (welfare, plant, etc.) |
-| Canvas | Click to place; polyline tools click points, double-click/Enter to finish |
-| Right panel | Properties, Safety (TW design CTA), Evidence, Outcomes |
-| Status bar | Cursor, snap, completeness, warnings, save status |
+| Polyline (boundary, hoarding, road, walkway) | Select tool → click points → **Enter** or double-click to finish |
+| Rectangle (bases, excavations, zones) | Click corner A, then corner B |
+| Dimension | Click start, click end (units m/mm on command bar) |
+| Stamp (signs, catalogue, plant, welfare) | Select tool → single click on plan |
+| Move | Select tool, drag object |
+| Multi-select | Multi-Select tool or Shift+click |
+| Lock object | Properties checkbox or Lock tool |
 
-### Tips
+### Useful shortcuts
 
-- **V** select · **Del** delete · **Ctrl+Z** undo · **Esc** cancel draw  
-- Use **Dimension** for plan clarity  
-- Use **Fill/Hatch** for exclusion / pedestrian / vehicle zones (patterns, not colour alone)  
-- Crane bases and piling mats show **professional design** referral to temporaryworksconsulting.com  
-- Welfare inside a crane radius is a **critical failure** — move it  
+| Key | Action |
+| --- | --- |
+| V | Select |
+| M | Move |
+| D | Dimension |
+| Z | Hatch zone |
+| R | Rotate selected |
+| G | Toggle grid |
+| S | Toggle snap |
+| Del | Delete selected |
+| Ctrl/Cmd+Z / Y | Undo / Redo |
+| Ctrl/Cmd+D | Duplicate |
+| Esc | Cancel draft |
+| ? | Help |
 
-## Exports
+### Temporary works
+
+Items such as crane bases, piling mats, scaffold and propping show a **Professional Temporary Works Design** notice with a link to [temporaryworksconsulting.com](https://www.temporaryworksconsulting.com). Acknowledge design/permit requirements in the Safety tab — the game does **not** perform structural design.
+
+### Outcomes
+
+Placements are assessed for conflicts (e.g. welfare under crane radius, blocked emergency access, deep excavations without edge protection, fuel near ignition). Some outcomes are delayed (programme, environment) to show later consequences of early planning choices.
+
+### Mobile
+
+Use the **Catalogue / plan / props** tabs. Prefer catalogue stamps and short polylines; full desktop CAD is optimised for tablet/laptop.
+
+### Export
 
 - **PNG** — plan image  
-- **JSON** — project backup  
-- **Print/PDF** — browser print to PDF  
+- **JSON** — project backup for tutor review  
+- **Print/PDF** — browser print dialog  
 
-## Training vs assessment timer
+## Stages
 
-Toggle training (45 min) or full assessment (4 hours) on the home screen.
+1. **Site establishment** — welfare, perimeter, access, induction  
+2. **RAMS** — hazards, hierarchy of controls, method steps  
+3. **Layout** — main works, TW, logistics, dimensions  
+4. **Emergencies** — two injected scenarios + close-out notes  
+
+## Tips for a strong score
+
+- Use the establishment kit, then **adjust** with CAD tools  
+- Draw continuous hoarding and segregate pedestrians from vehicles  
+- Keep emergency routes clear  
+- Dimension key clearances  
+- Justify important placements in Evidence  
+- Acknowledge TW design where flagged  
+- Fix critical warnings before submit  

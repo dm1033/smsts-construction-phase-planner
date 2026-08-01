@@ -1,13 +1,13 @@
 # Improvement Backlog
 
-## Sprint 0 — Audit (done in branch start)
+## Sprint 0 — Audit (done)
 
 - [x] Run app, document CURRENT_BUILD_AUDIT.md  
 - [x] CURRENT_BUILD_OUTCOMES.md  
 - [x] Feature register, CAD requirements, scoring audit  
 - [x] Branch `grok/cad-style-construction-site-planner`  
 
-## Sprint 1 — CAD workspace shell (this delivery)
+## Sprint 1 — CAD workspace shell (done)
 
 - [x] Command bar  
 - [x] Left tool palette (grouped)  
@@ -28,15 +28,27 @@
 - [x] Wire Phase 1 & 3 to CAD workspace  
 - [x] Preserve RAMS / emergencies / report  
 
-## Sprint 2 — Polish
+## Sprint 2 — CAD depth (this delivery)
 
-- [ ] Background image import + scale calibration  
-- [ ] True PDF via dedicated library  
-- [ ] Tutor override UI  
-- [ ] Full keyboard shortcut suite  
-- [ ] Mobile catalogue-first mode  
-- [ ] Automated Playwright suite for every tool  
+- [x] Expanded tool catalogue (boundaries, roads, bases, plant, signs, welfare)  
+- [x] Crane operating radius overlay + editable radius  
+- [x] Background site-plan image import + opacity + lock  
+- [x] Layer lock controls  
+- [x] Help dialog + expanded keyboard shortcuts  
+- [x] Delayed programme / environment outcomes  
+- [x] Fuel vs ignition critical spatial fail  
+- [x] Route-through-excavation critical fail  
+- [x] One-way route direction arrows  
+- [x] Mobile catalogue / plan / props tabs  
+
+## Sprint 3 — Remaining polish
+
+- [ ] True PDF via dedicated library (print/PDF still browser print + PNG)  
+- [ ] Tutor override UI for critical fails  
+- [ ] Full Playwright suite for every toolbar button  
 - [ ] Seat codes / multi-tenant  
+- [ ] Scale calibration for imported background images  
+- [ ] Group / ungroup selection sets  
 
 ## Rollback
 
@@ -46,8 +58,8 @@ git checkout main
 git revert <cad-merge-commit>
 ```
 
-localStorage key: `smsts-cpp-game` (zustand persist) — clear if schema breaks:
+localStorage key: `cdm-site-planner-v3` (zustand persist) — clear if schema breaks:
 
 ```js
-localStorage.removeItem('smsts-cpp-game')
+localStorage.removeItem('cdm-site-planner-v3')
 ```

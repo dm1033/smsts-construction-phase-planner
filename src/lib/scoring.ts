@@ -47,6 +47,10 @@ function hasType(items: PlacedItem[], typeId: string) {
         (i.toolId === "timber-hoarding" ||
           i.toolId === "steel-hoarding" ||
           i.toolId === "temp-fence" ||
+          i.toolId === "heras-fence" ||
+          i.toolId === "solid-screening" ||
+          i.toolId === "public-barrier" ||
+          i.toolId === "security-barrier" ||
           i.toolId === "site-boundary")) ||
       (typeId === "ped-route" && i.toolId === "ped-walkway") ||
       (typeId === "vehicle-route" &&
@@ -54,7 +58,9 @@ function hasType(items: PlacedItem[], typeId: string) {
           i.toolId === "haul-road" ||
           i.toolId === "one-way" ||
           i.toolId === "two-way" ||
-          i.toolId === "delivery-route")) ||
+          i.toolId === "delivery-route" ||
+          i.toolId === "turning-area" ||
+          i.toolId === "reversing-area")) ||
       (typeId === "emerg-route" && i.toolId === "emergency-route") ||
       (typeId === "gate" &&
         (i.toolId === "ped-gate" || i.toolId === "vehicle-gate")) ||
@@ -62,13 +68,33 @@ function hasType(items: PlacedItem[], typeId: string) {
         (i.toolId === "open-excavation" ||
           i.toolId === "trench" ||
           i.toolId === "trench-box" ||
-          i.toolId === "basement-exc")) ||
-      (typeId === "crane" && i.toolId === "crane-base") ||
-      (typeId === "scaffold" && i.toolId === "scaffold-base") ||
-      (typeId === "storage" && i.toolId === "laydown") ||
-      (typeId === "assembly" && i.toolId === "sign-assembly") ||
-      (typeId === "fire-point" && i.toolId === "sign-fire") ||
-      (typeId === "first-aid" && i.toolId === "sign-first-aid") ||
+          i.toolId === "basement-exc" ||
+          i.toolId === "foundation-exc" ||
+          i.toolId === "sheet-frame")) ||
+      (typeId === "crane" &&
+        (i.toolId === "crane-base" ||
+          i.toolId === "plant-mobile-crane" ||
+          i.toolId === "plant-tower-crane")) ||
+      (typeId === "scaffold" &&
+        (i.toolId === "scaffold-base" || i.toolId === "plant-scaffold")) ||
+      (typeId === "storage" &&
+        (i.toolId === "laydown" ||
+          i.toolId === "storage-base" ||
+          i.toolId === "stamp-storage")) ||
+      (typeId === "assembly" &&
+        (i.toolId === "sign-assembly" || i.toolId === "stamp-assembly")) ||
+      (typeId === "fire-point" &&
+        (i.toolId === "sign-fire" || i.toolId === "stamp-fire")) ||
+      (typeId === "first-aid" &&
+        (i.toolId === "sign-first-aid" || i.toolId === "stamp-first-aid")) ||
+      (typeId === "welfare-toilet" && i.toolId === "stamp-toilets") ||
+      (typeId === "welfare-canteen" && i.toolId === "stamp-canteen") ||
+      (typeId === "welfare-drying" && i.toolId === "stamp-drying") ||
+      (typeId === "induction" &&
+        (i.toolId === "stamp-induction" || i.toolId === "stamp-office")) ||
+      (typeId === "banksman" && i.toolId === "sign-banksman") ||
+      (typeId === "propping" && i.toolId === "plant-propping") ||
+      (typeId === "formwork" && i.toolId === "plant-formwork") ||
       (typeId === "signage" && i.kind === "sign"),
   );
 }
@@ -81,6 +107,10 @@ function countType(items: PlacedItem[], typeId: string) {
         i.toolId === "timber-hoarding" ||
         i.toolId === "steel-hoarding" ||
         i.toolId === "temp-fence" ||
+        i.toolId === "heras-fence" ||
+        i.toolId === "solid-screening" ||
+        i.toolId === "public-barrier" ||
+        i.toolId === "security-barrier" ||
         i.toolId === "site-boundary"
       );
     }

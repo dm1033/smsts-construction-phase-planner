@@ -15,7 +15,7 @@ await page.getByRole("button", { name: /Open briefing/i }).first().click();
 await page.waitForTimeout(600);
 await page.screenshot({ path: "/workspace/screenshots/flow-02-briefing.png", fullPage: true });
 
-await page.getByRole("button", { name: /Start construction phase planning/i }).click();
+await page.getByRole("button", { name: /Enter site/i }).click();
 await page.waitForTimeout(1000);
 await page.screenshot({ path: "/workspace/screenshots/flow-03-phase1.png", fullPage: true });
 

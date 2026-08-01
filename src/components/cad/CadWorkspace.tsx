@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CAD_LAYERS,
+  CAD_SHORTCUTS,
   CAD_TOOLS,
   TOOL_GROUPS,
   TW_DESIGN_URL,
@@ -38,6 +39,8 @@ import {
   ExternalLink,
   AlertTriangle,
   Layers,
+  ImagePlus,
+  X,
 } from "lucide-react";
 
 const BASE_CELL = 22;
@@ -82,6 +85,10 @@ function polyLength(pts: { x: number; y: number }[]) {
   return L;
 }
 
+function buildMeta(base: Record<string, string | number | boolean>) {
+  return base;
+}
+
 export function CadWorkspace({
   scenario,
   compact,
@@ -90,6 +97,8 @@ export function CadWorkspace({
   compact?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const bgImgRef = useRef<HTMLImageElement | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const items = useGameStore((s) => s.items);
   const phase = useGameStore((s) => s.phase);
   const activeTool = useGameStore((s) => s.activeTool);
@@ -115,6 +124,7 @@ export function CadWorkspace({
   const setUnits = useGameStore((s) => s.setUnits);
   const layers = useGameStore((s) => s.layers);
   const setLayerVisible = useGameStore((s) => s.setLayerVisible);
+  const setLayerLocked = useGameStore((s) => s.setLayerLocked);
   const outcomes = useGameStore((s) => s.outcomes);
   const saveStatus = useGameStore((s) => s.saveStatus);
   const submit = useGameStore((s) => s.submit);
@@ -135,7 +145,7 @@ export function CadWorkspace({
     bases: false,
     excavations: false,
     signs: false,
-    welfare: true,
+    welfare: false,
     plant: false,
     draw: true,
   });
@@ -145,6 +155,12 @@ export function CadWorkspace({
   const [zoneCat, setZoneCat] = useState<ZoneCategory>("restricted");
   const [catalogueCat, setCatalogueCat] = useState<PlaceCategory | "all">("all");
   const [mobileTab, setMobileTab] = useState<"tools" | "plan" | "props">("plan");
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [bgUrl, setBgUrl] = useState<string | null>(null);
+  const [bgLocked, setBgLocked] = useState(true);
+  const [bgOpacity, setBgOpacity] = useState(0.45);
+  const [showRadius, setShowRadius] = useState(true);
+  const [, setBgTick] = useState(0);
 
   const CELL = BASE_CELL * scale;
   const W = scenario.mapW;
@@ -190,6 +206,7 @@ export function CadWorkspace({
   const warnCount = outcomes.filter((o) =>
     ["unsafe", "poor", "critical"].includes(o.severity),
   ).length;
+  const delayedCount = outcomes.filter((o) => !o.immediate).length;
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -201,13 +218,20 @@ export function CadWorkspace({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // grass
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         ctx.fillStyle = (x + y) % 2 === 0 ? "#9ae07f" : "#86d46c";
         ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
       }
     }
+
+    if (bgImgRef.current) {
+      ctx.save();
+      ctx.globalAlpha = bgOpacity;
+      ctx.drawImage(bgImgRef.current, 0, 0, cssW, cssH);
+      ctx.restore();
+    }
+
     if (gridOn) {
       ctx.strokeStyle = "rgba(255,255,255,0.25)";
       ctx.lineWidth = 1;
@@ -225,7 +249,6 @@ export function CadWorkspace({
       }
     }
 
-    // locked zones
     for (const z of scenario.lockedZones) {
       const colors: Record<string, [string, string]> = {
         building: ["#b8c4d4", "#8a9aaf"],
@@ -266,7 +289,36 @@ export function CadWorkspace({
       ctx.fillText(z.label, z.x * CELL + 7, z.y * CELL + 13);
     }
 
-    // draft polyline
+    if (showRadius) {
+      for (const item of visibleItems) {
+        const isCrane =
+          item.typeId === "crane" ||
+          item.toolId === "crane-base" ||
+          item.toolId === "plant-mobile-crane" ||
+          item.toolId === "plant-tower-crane";
+        if (!isCrane) continue;
+        const t = getPlaceable(item.typeId);
+        const w = item.w ?? t?.w ?? 6;
+        const h = item.h ?? t?.h ?? 6;
+        const cx = (item.x + w / 2) * CELL;
+        const cy = (item.y + h / 2) * CELL;
+        const radiusM = Number(item.meta?.radius ?? 12);
+        const r = radiusM * CELL;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(138,108,255,0.08)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(138,108,255,0.55)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(138,108,255,0.9)";
+        ctx.font = `600 ${Math.max(8, 9 * scale)}px system-ui`;
+        ctx.fillText(`Indicative ${radiusM} m radius`, cx - 48, cy - r + 12);
+      }
+    }
+
     if (draftPts.length) {
       ctx.strokeStyle = "#1d8f6a";
       ctx.lineWidth = 2.5;
@@ -287,7 +339,6 @@ export function CadWorkspace({
       });
     }
 
-    // draft rect
     if (rectStart && hover) {
       const x0 = Math.min(rectStart.x, hover.x);
       const y0 = Math.min(rectStart.y, hover.y);
@@ -300,13 +351,11 @@ export function CadWorkspace({
       ctx.strokeRect(x0 * CELL, y0 * CELL, rw * CELL, rh * CELL);
     }
 
-    // items
     for (const item of visibleItems) {
       const selected = selectedItemIds.includes(item.id);
       drawItem(ctx, item, CELL, scale, selected);
     }
 
-    // north arrow
     ctx.save();
     ctx.translate(cssW - 36, 36);
     ctx.fillStyle = "rgba(255,255,255,0.92)";
@@ -325,7 +374,6 @@ export function CadWorkspace({
     ctx.fillText("N", 0, 16);
     ctx.restore();
 
-    // scale bar
     ctx.fillStyle = "rgba(255,255,255,0.94)";
     roundRect(ctx, 8, cssH - 28, 150, 20, 4);
     ctx.fill();
@@ -337,6 +385,7 @@ export function CadWorkspace({
     CELL,
     H,
     W,
+    bgOpacity,
     cssH,
     cssW,
     draftPts,
@@ -346,6 +395,7 @@ export function CadWorkspace({
     scale,
     scenario.lockedZones,
     selectedItemIds,
+    showRadius,
     visibleItems,
   ]);
 
@@ -354,68 +404,21 @@ export function CadWorkspace({
   }, [draw]);
 
   useEffect(() => {
+    if (!bgUrl) {
+      bgImgRef.current = null;
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      bgImgRef.current = img;
+      setBgTick((n) => n + 1);
+    };
+    img.src = bgUrl;
+  }, [bgUrl]);
+
+  useEffect(() => {
     refreshOutcomes();
   }, [items.length, refreshOutcomes]);
-
-  // keyboard
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
-      if (e.key === "v" || e.key === "V") setActiveTool("select");
-      if (e.key === "Delete" || e.key === "Backspace") removeSelected();
-      if ((e.ctrlKey || e.metaKey) && e.key === "z") {
-        e.preventDefault();
-        undo();
-      }
-      if ((e.ctrlKey || e.metaKey) && (e.key === "y" || (e.shiftKey && e.key === "z"))) {
-        e.preventDefault();
-        redo();
-      }
-      if (e.key === "Escape") {
-        setDraftPts([]);
-        setRectStart(null);
-        setActiveTool("select");
-      }
-      if (e.key === "Enter" && draftPts.length >= 2) {
-        commitPolyline();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftPts, removeSelected, undo, redo, setActiveTool]);
-
-  function cellFromClient(clientX: number, clientY: number, el: HTMLCanvasElement) {
-    const rect = el.getBoundingClientRect();
-    const scaleX = cssW / rect.width;
-    const scaleY = cssH / rect.height;
-    const x = ((clientX - rect.left) * scaleX) / CELL;
-    const y = ((clientY - rect.top) * scaleY) / CELL;
-    return snap(Math.floor(x), Math.floor(y));
-  }
-
-  function hitTest(x: number, y: number): PlacedItem | null {
-    for (let i = visibleItems.length - 1; i >= 0; i--) {
-      const it = visibleItems[i];
-      if (it.points && it.points.length >= 2) {
-        // simple bbox
-        const xs = it.points.map((p) => p.x);
-        const ys = it.points.map((p) => p.y);
-        const minX = Math.min(...xs) - 1;
-        const maxX = Math.max(...xs) + 1;
-        const minY = Math.min(...ys) - 1;
-        const maxY = Math.max(...ys) + 1;
-        if (x >= minX && x <= maxX && y >= minY && y <= maxY) return it;
-        continue;
-      }
-      const t = getPlaceable(it.typeId);
-      const w = it.w ?? (it.rot === 90 || it.rot === 270 ? t?.h ?? 2 : t?.w ?? 2);
-      const h = it.h ?? (it.rot === 90 || it.rot === 270 ? t?.w ?? 2 : t?.h ?? 2);
-      if (x >= it.x && x < it.x + w && y >= it.y && y < it.y + h) return it;
-    }
-    return null;
-  }
 
   function commitPolyline() {
     if (draftPts.length < 2 || !toolDef) {
@@ -439,7 +442,9 @@ export function CadWorkspace({
           ? "timber"
           : toolDef.id === "steel-hoarding"
             ? "steel"
-            : undefined,
+            : toolDef.id === "heras-fence"
+              ? "mesh"
+              : undefined,
       heightM: toolDef.group === "boundaries" ? 2.4 : undefined,
       direction:
         toolDef.id === "one-way"
@@ -453,7 +458,105 @@ export function CadWorkspace({
     setDraftPts([]);
   }
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.key === "?" || (e.shiftKey && e.key === "/")) {
+        e.preventDefault();
+        setHelpOpen(true);
+        return;
+      }
+      if (e.key === "v" || e.key === "V") setActiveTool("select");
+      if (e.key === "m" || e.key === "M") setActiveTool("move");
+      if ((e.key === "d" || e.key === "D") && !(e.ctrlKey || e.metaKey)) {
+        setActiveTool("dimension");
+      }
+      if ((e.key === "z" || e.key === "Z") && !(e.ctrlKey || e.metaKey)) {
+        setActiveTool("hatch-zone");
+      }
+      if (e.key === "g" || e.key === "G") setGridOn(!gridOn);
+      if ((e.key === "s" || e.key === "S") && !(e.ctrlKey || e.metaKey)) {
+        setSnapOn(!snapOn);
+      }
+      if (e.key === "r" || e.key === "R") {
+        selectedItemIds.forEach((sid) => rotateItem(sid));
+      }
+      if (e.key === "Delete" || e.key === "Backspace") removeSelected();
+      if ((e.ctrlKey || e.metaKey) && e.key === "z") {
+        e.preventDefault();
+        undo();
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.key === "y" || (e.shiftKey && e.key === "z"))) {
+        e.preventDefault();
+        redo();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === "d") {
+        e.preventDefault();
+        duplicateSelected();
+      }
+      if (e.key === "Escape") {
+        setDraftPts([]);
+        setRectStart(null);
+        setActiveTool("select");
+        setHelpOpen(false);
+      }
+      if (e.key === "Enter" && draftPts.length >= 2) {
+        commitPolyline();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    draftPts,
+    removeSelected,
+    undo,
+    redo,
+    setActiveTool,
+    gridOn,
+    snapOn,
+    selectedItemIds,
+    rotateItem,
+    duplicateSelected,
+    setGridOn,
+    setSnapOn,
+  ]);
+
+  function cellFromClient(clientX: number, clientY: number, el: HTMLCanvasElement) {
+    const rect = el.getBoundingClientRect();
+    const scaleX = cssW / rect.width;
+    const scaleY = cssH / rect.height;
+    const x = ((clientX - rect.left) * scaleX) / CELL;
+    const y = ((clientY - rect.top) * scaleY) / CELL;
+    return snap(Math.floor(x), Math.floor(y));
+  }
+
+  function hitTest(x: number, y: number): PlacedItem | null {
+    for (let i = visibleItems.length - 1; i >= 0; i--) {
+      const it = visibleItems[i];
+      const layer = it.layer ?? "annotations";
+      if (layers[layer]?.locked) continue;
+      if (it.points && it.points.length >= 2) {
+        const xs = it.points.map((p) => p.x);
+        const ys = it.points.map((p) => p.y);
+        const minX = Math.min(...xs) - 1;
+        const maxX = Math.max(...xs) + 1;
+        const minY = Math.min(...ys) - 1;
+        const maxY = Math.max(...ys) + 1;
+        if (x >= minX && x <= maxX && y >= minY && y <= maxY) return it;
+        continue;
+      }
+      const t = getPlaceable(it.typeId);
+      const w = it.w ?? (it.rot === 90 || it.rot === 270 ? t?.h ?? 2 : t?.w ?? 2);
+      const h = it.h ?? (it.rot === 90 || it.rot === 270 ? t?.w ?? 2 : t?.h ?? 2);
+      if (x >= it.x && x < it.x + w && y >= it.y && y < it.y + h) return it;
+    }
+    return null;
+  }
+
   function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    void bgLocked;
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
     const c = cellFromClient(e.clientX, e.clientY, el);
@@ -462,6 +565,11 @@ export function CadWorkspace({
     if (mode === "select" || activeTool === "move" || activeTool === "multi-select") {
       const hit = hitTest(c.x, c.y);
       if (hit) {
+        if (hit.locked) {
+          setSelectedItemIds([hit.id]);
+          setToast("Object is locked — unlock in Properties to move");
+          return;
+        }
         if (activeTool === "multi-select" || e.shiftKey) {
           const set = new Set(selectedItemIds);
           if (set.has(hit.id)) set.delete(hit.id);
@@ -489,6 +597,12 @@ export function CadWorkspace({
         const dx = c.x - rectStart.x;
         const dy = c.y - rectStart.y;
         const len = Math.hypot(dx, dy);
+        const value =
+          units === "mm" ? Math.round(len * 1000) : Math.round(len * 100) / 100;
+        const label =
+          units === "mm"
+            ? `${value} mm`
+            : `${(Math.round(len * 100) / 100).toFixed(2)} m`;
         addCadItem({
           typeId: "dimension",
           toolId: "dimension",
@@ -499,7 +613,8 @@ export function CadWorkspace({
           points: [rectStart, c],
           dimValueM: Math.round(len * 100) / 100,
           layer: "dimensions",
-          label: `${(Math.round(len * 100) / 100).toFixed(2)} m`,
+          label,
+          meta: buildMeta({ displayUnits: units, displayValue: value }),
         });
         setRectStart(null);
       }
@@ -514,8 +629,27 @@ export function CadWorkspace({
         const y0 = Math.min(rectStart.y, c.y);
         const rw = Math.abs(c.x - rectStart.x) + 1;
         const rh = Math.abs(c.y - rectStart.y) + 1;
-        const isZone = activeTool === "hatch-zone" || activeTool === "plant-exclusion";
+        const isZone =
+          activeTool === "hatch-zone" ||
+          activeTool === "plant-exclusion" ||
+          activeTool === "gate-swing" ||
+          activeTool === "road-closure" ||
+          activeTool === "circle" ||
+          !!toolDef?.zoneCategory;
         const zc = toolDef?.zoneCategory ?? zoneCat;
+        const meta: Record<string, string | number | boolean> = {
+          depth: toolDef?.defaultDepth ?? 0,
+          area: rw * rh,
+          volume:
+            toolDef?.defaultDepth != null
+              ? Math.round(rw * rh * toolDef.defaultDepth * 10) / 10
+              : 0,
+        };
+        if (toolDef?.id === "crane-base" || toolDef?.id === "outrigger-area") {
+          meta.radius = 12;
+        }
+        if (toolDef?.isFuel) meta.fuel = true;
+        if (toolDef?.isIgnition) meta.ignition = true;
         addCadItem({
           typeId: toolDef?.placeableId ?? toolDef?.id ?? "zone",
           toolId: activeTool,
@@ -530,14 +664,7 @@ export function CadWorkspace({
           label: toolDef?.label ?? ZONE_STYLES[zc].label,
           zoneCategory: isZone ? zc : undefined,
           needsTwDesign: toolDef?.needsTwDesign,
-          meta: {
-            depth: toolDef?.defaultDepth ?? 0,
-            area: rw * rh,
-            volume:
-              toolDef?.defaultDepth != null
-                ? Math.round(rw * rh * toolDef.defaultDepth * 10) / 10
-                : 0,
-          },
+          meta,
         });
         setRectStart(null);
       }
@@ -545,27 +672,45 @@ export function CadWorkspace({
     }
 
     if (mode === "point" || mode === "stamp" || activeTool === "stamp") {
-      const placeableId =
-        stampPlaceableId ||
-        toolDef?.placeableId ||
-        (activeTool.startsWith("sign-") ? "signage" : null);
-      if (activeTool === "text-note") {
-        const text = window.prompt("Annotation text");
+      if (activeTool === "text-note" || activeTool === "hazard-marker") {
+        const text =
+          activeTool === "hazard-marker"
+            ? window.prompt("Hazard description", "Hazard")
+            : window.prompt("Annotation text");
         if (!text) return;
         addCadItem({
-          typeId: "note",
-          toolId: "text-note",
+          typeId: activeTool === "hazard-marker" ? "hazard" : "note",
+          toolId: activeTool,
           kind: "note",
           x: c.x,
           y: c.y,
           rot: 0,
           label: text,
-          layer: "annotations",
+          layer: activeTool === "hazard-marker" ? "hazards" : "annotations",
           w: 4,
           h: 2,
         });
         return;
       }
+      if (activeTool === "dewatering" || activeTool === "access-ladder") {
+        addCadItem({
+          typeId: toolDef?.id ?? activeTool,
+          toolId: activeTool,
+          kind: "stamp",
+          x: c.x,
+          y: c.y,
+          rot: 0,
+          layer: toolDef?.layer ?? "excavations",
+          label: toolDef?.label,
+          w: 2,
+          h: 2,
+        });
+        return;
+      }
+      const placeableId =
+        stampPlaceableId ||
+        toolDef?.placeableId ||
+        (activeTool.startsWith("sign-") ? "signage" : null);
       if (placeableId) {
         const t = getPlaceable(placeableId);
         const w = t?.w ?? 2;
@@ -592,7 +737,10 @@ export function CadWorkspace({
             w: 2,
             h: 2,
           });
-        } else if (toolDef?.placeableId && toolDef.mode === "stamp") {
+        } else if (toolDef && (toolDef.mode === "stamp" || toolDef.placeableId)) {
+          const meta: Record<string, string | number | boolean> = {};
+          if (toolDef.isFuel) meta.fuel = true;
+          if (toolDef.needsTwDesign && placeableId === "crane") meta.radius = 12;
           addCadItem({
             typeId: placeableId,
             toolId: activeTool,
@@ -603,6 +751,7 @@ export function CadWorkspace({
             layer: toolDef.layer,
             label: toolDef.label,
             needsTwDesign: toolDef.needsTwDesign,
+            meta: Object.keys(meta).length ? meta : undefined,
           });
         } else {
           placeItem(placeableId, c.x, c.y);
@@ -617,6 +766,11 @@ export function CadWorkspace({
     if (dragId) {
       const item = items.find((i) => i.id === dragId);
       if (!item || item.locked) return;
+      const layer = item.layer ?? "annotations";
+      if (layers[layer]?.locked) {
+        setToast("Layer is locked");
+        return;
+      }
       const t = getPlaceable(item.typeId);
       const w = item.w ?? t?.w ?? 2;
       const h = item.h ?? t?.h ?? 2;
@@ -637,8 +791,19 @@ export function CadWorkspace({
     if (id === "undo") return undo();
     if (id === "redo") return redo();
     if (id === "delete") return removeSelected();
+    if (id === "copy") return duplicateSelected();
     if (id === "rotate") {
       selectedItemIds.forEach((sid) => rotateItem(sid));
+      return;
+    }
+    if (id === "lock-object") {
+      selectedItemIds.forEach((sid) => updateItem(sid, { locked: true }));
+      setToast("Object locked");
+      return;
+    }
+    if (id === "unlock-object") {
+      selectedItemIds.forEach((sid) => updateItem(sid, { locked: false }));
+      setToast("Object unlocked");
       return;
     }
     setDraftPts([]);
@@ -653,9 +818,11 @@ export function CadWorkspace({
       scenario: scenario.title,
       exportedAt: new Date().toISOString(),
       scale: "1 cell = 1 m",
+      units,
       items,
       outcomes,
       completeness,
+      revision: items.length,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",
@@ -681,6 +848,20 @@ export function CadWorkspace({
     window.print();
   }
 
+  function onBgFile(file: File | null) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setToast("Use a PNG or JPG site plan image");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setBgUrl(String(reader.result));
+      setToast("Background plan loaded — lock and set opacity as needed");
+    };
+    reader.readAsDataURL(file);
+  }
+
   const catalogue = PLACEABLES.filter((p) => {
     if (p.phaseMin > phase) return false;
     if (catalogueCat !== "all" && p.category !== catalogueCat) return false;
@@ -694,7 +875,6 @@ export function CadWorkspace({
       <div className="text-xs font-bold text-fg px-1">CAD tool palette</div>
       <div className="flex-1 overflow-y-auto space-y-1 pr-1">
         {TOOL_GROUPS.map((g) => {
-          if (g.id === "welfare") return null;
           const tools = CAD_TOOLS.filter((t) => t.group === g.id);
           const open = openGroups[g.id];
           return (
@@ -723,7 +903,9 @@ export function CadWorkspace({
                           : "border-border bg-surface-2 text-muted hover:border-primary/40",
                       )}
                     >
-                      <span className="text-sm leading-none">{t.icon}</span>
+                      <span className="text-sm leading-none" aria-hidden>
+                        {t.icon}
+                      </span>
                       <span className="text-center leading-tight line-clamp-2">{t.label}</span>
                     </button>
                   ))}
@@ -736,25 +918,35 @@ export function CadWorkspace({
         <div className="border border-border rounded-lg bg-surface p-2">
           <div className="text-xs font-bold text-fg mb-1.5">Object catalogue</div>
           <div className="flex flex-wrap gap-1 mb-2">
-            {(["all", "perimeter", "access", "welfare", "temporary-works", "logistics", "services", "emergency", "inspection"] as const).map(
-              (c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setCatalogueCat(c)}
-                  className={cn(
-                    "text-[10px] px-2 py-1 rounded-full border font-semibold",
-                    catalogueCat === c
-                      ? "bg-primary text-primary-fg border-primary"
-                      : "border-border text-muted",
-                  )}
-                >
-                  {c === "all" ? "All" : CATEGORY_LABELS[c]}
-                </button>
-              ),
-            )}
+            {(
+              [
+                "all",
+                "perimeter",
+                "access",
+                "welfare",
+                "temporary-works",
+                "logistics",
+                "services",
+                "emergency",
+                "inspection",
+              ] as const
+            ).map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCatalogueCat(c)}
+                className={cn(
+                  "text-[10px] px-2 py-1 rounded-full border font-semibold min-h-8",
+                  catalogueCat === c
+                    ? "bg-primary text-primary-fg border-primary"
+                    : "border-border text-muted",
+                )}
+              >
+                {c === "all" ? "All" : CATEGORY_LABELS[c]}
+              </button>
+            ))}
           </div>
-          <div className="max-h-40 overflow-y-auto space-y-1">
+          <div className="max-h-48 overflow-y-auto space-y-1">
             {catalogue.map((p) => (
               <button
                 key={p.id}
@@ -815,16 +1007,30 @@ export function CadWorkspace({
 
       <div className="flex-1 overflow-y-auto space-y-3 pr-1">
         {!selectedItem ? (
-          <p className="text-xs text-muted leading-relaxed">
-            Select an object to edit properties, safety notes and justifications.
-          </p>
+          <div className="space-y-2">
+            <p className="text-xs text-muted leading-relaxed">
+              Select an object to edit properties, safety notes and justifications.
+            </p>
+            <div className="rounded-lg border border-border bg-surface-2 p-2 text-[11px] text-muted space-y-1">
+              <div className="font-bold text-fg">Plan snapshot</div>
+              <div>Objects: {items.length}</div>
+              <div>Completeness: {completeness}%</div>
+              <div>
+                Outcomes: {outcomes.length} ({criticalCount} critical, {delayedCount}{" "}
+                delayed)
+              </div>
+            </div>
+          </div>
         ) : propTab === "properties" ? (
           <div className="space-y-2">
             <div className="text-sm font-bold text-fg">
-              {selectedItem.label || getPlaceable(selectedItem.typeId)?.name || selectedItem.toolId}
+              {selectedItem.label ||
+                getPlaceable(selectedItem.typeId)?.name ||
+                selectedItem.toolId}
             </div>
             <div className="text-[11px] text-subtle">
               {selectedItem.kind ?? "stamp"} · layer {selectedItem.layer ?? "—"}
+              {selectedItem.locked ? " · locked" : ""}
             </div>
             <Label>Label</Label>
             <Input
@@ -852,7 +1058,9 @@ export function CadWorkspace({
                   }
                 />
               </div>
-              {(selectedItem.w != null || selectedItem.kind === "rect" || selectedItem.kind === "zone") && (
+              {(selectedItem.w != null ||
+                selectedItem.kind === "rect" ||
+                selectedItem.kind === "zone") && (
                 <>
                   <div>
                     <Label>Width (m)</Label>
@@ -878,7 +1086,8 @@ export function CadWorkspace({
               )}
               {(selectedItem.depth != null ||
                 selectedItem.toolId?.includes("excav") ||
-                selectedItem.toolId === "trench") && (
+                selectedItem.toolId === "trench" ||
+                selectedItem.toolId === "foundation-exc") && (
                 <div className="col-span-2">
                   <Label>Depth (m)</Label>
                   <Input
@@ -899,6 +1108,52 @@ export function CadWorkspace({
                                 10,
                             ) / 10,
                         },
+                      })
+                    }
+                  />
+                </div>
+              )}
+              {(selectedItem.toolId === "crane-base" ||
+                selectedItem.typeId === "crane" ||
+                selectedItem.toolId?.includes("crane")) && (
+                <div className="col-span-2">
+                  <Label>Indicative radius (m)</Label>
+                  <Input
+                    type="number"
+                    value={Number(selectedItem.meta?.radius ?? 12)}
+                    onChange={(e) =>
+                      updateItem(selectedItem.id, {
+                        meta: { ...selectedItem.meta, radius: Number(e.target.value) },
+                      })
+                    }
+                  />
+                </div>
+              )}
+              {selectedItem.routeWidth != null && (
+                <div className="col-span-2">
+                  <Label>Route width (m)</Label>
+                  <Input
+                    type="number"
+                    step="0.5"
+                    value={selectedItem.routeWidth}
+                    onChange={(e) =>
+                      updateItem(selectedItem.id, {
+                        routeWidth: Number(e.target.value),
+                      })
+                    }
+                  />
+                </div>
+              )}
+              {selectedItem.heightM != null && (
+                <div className="col-span-2">
+                  <Label>Hoarding height (m)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={selectedItem.heightM}
+                    onChange={(e) =>
+                      updateItem(selectedItem.id, {
+                        heightM: Number(e.target.value),
                       })
                     }
                   />
@@ -939,7 +1194,7 @@ export function CadWorkspace({
                 Route/line length: {String(selectedItem.meta.lengthM)} m
               </p>
             )}
-            <label className="flex items-center gap-2 text-xs text-muted">
+            <label className="flex items-center gap-2 text-xs text-muted min-h-9">
               <input
                 type="checkbox"
                 checked={!!selectedItem.locked}
@@ -961,7 +1216,7 @@ export function CadWorkspace({
                   href={TW_DESIGN_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-2 inline-flex items-center gap-1 text-primary font-bold"
+                  className="mt-2 inline-flex items-center gap-1 text-primary font-bold min-h-9"
                 >
                   Request Professional Design Support <ExternalLink className="size-3" />
                 </a>
@@ -984,7 +1239,8 @@ export function CadWorkspace({
             )}
             {(selectedItem.toolId === "open-excavation" ||
               selectedItem.toolId === "trench" ||
-              selectedItem.toolId === "basement-exc") && (
+              selectedItem.toolId === "basement-exc" ||
+              selectedItem.toolId === "foundation-exc") && (
               <label className="flex items-start gap-2 text-xs text-muted">
                 <input
                   type="checkbox"
@@ -1037,13 +1293,16 @@ export function CadWorkspace({
                     "rounded-md border p-2 text-xs",
                     o.severity === "critical" || o.severity === "unsafe"
                       ? "border-danger/40 bg-danger/10"
-                      : o.severity === "good"
+                      : o.severity === "good" || o.severity === "outstanding"
                         ? "border-success/30 bg-success/10"
                         : "border-border bg-surface-2",
                   )}
                 >
                   <div className="font-bold text-fg">{o.title}</div>
                   <div className="text-muted mt-0.5">{o.detail}</div>
+                  <div className="text-[10px] text-subtle mt-1">
+                    {o.immediate ? "Immediate" : "Delayed / programme"} · {o.severity}
+                  </div>
                 </div>
               ))}
             {!outcomes.some(
@@ -1070,9 +1329,9 @@ export function CadWorkspace({
           <div className="flex items-center gap-1 text-xs font-bold text-fg mb-1">
             <Layers className="size-3.5" /> Layers
           </div>
-          <div className="max-h-36 overflow-y-auto space-y-1">
+          <div className="max-h-40 overflow-y-auto space-y-1">
             {CAD_LAYERS.map((L) => (
-              <label
+              <div
                 key={L.id}
                 className="flex items-center gap-2 text-[11px] text-muted min-h-8"
               >
@@ -1080,15 +1339,26 @@ export function CadWorkspace({
                   type="checkbox"
                   checked={layers[L.id]?.visible !== false}
                   onChange={(e) => setLayerVisible(L.id, e.target.checked)}
+                  aria-label={`Show ${L.name}`}
+                />
+                <input
+                  type="checkbox"
+                  checked={!!layers[L.id]?.locked}
+                  onChange={(e) => setLayerLocked(L.id, e.target.checked)}
+                  aria-label={`Lock ${L.name}`}
+                  title="Lock layer"
                 />
                 <span
                   className="size-2.5 rounded-sm shrink-0"
                   style={{ background: L.color }}
                 />
-                {L.name}
-              </label>
+                <span className="truncate flex-1">{L.name}</span>
+              </div>
             ))}
           </div>
+          <p className="text-[10px] text-subtle mt-1">
+            Show · lock. Hidden layers remain in the submitted assessment record.
+          </p>
         </div>
 
         {activeTool === "hatch-zone" && (
@@ -1107,6 +1377,59 @@ export function CadWorkspace({
             </select>
           </div>
         )}
+
+        <div className="border-t border-border pt-2 space-y-2">
+          <div className="text-xs font-bold text-fg">Background plan</div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => onBgFile(e.target.files?.[0] ?? null)}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            className="w-full min-h-10"
+            onClick={() => fileRef.current?.click()}
+          >
+            <ImagePlus className="size-3.5 mr-1" /> Import site plan image
+          </Button>
+          {bgUrl && (
+            <>
+              <label className="flex items-center gap-2 text-xs text-muted min-h-9">
+                <input
+                  type="checkbox"
+                  checked={bgLocked}
+                  onChange={(e) => setBgLocked(e.target.checked)}
+                />
+                Lock background
+              </label>
+              <Label>Background opacity</Label>
+              <input
+                type="range"
+                min={0.1}
+                max={0.9}
+                step={0.05}
+                value={bgOpacity}
+                onChange={(e) => setBgOpacity(Number(e.target.value))}
+                className="w-full"
+              />
+              <Button
+                size="sm"
+                variant="ghost"
+                className="w-full"
+                onClick={() => {
+                  setBgUrl(null);
+                  bgImgRef.current = null;
+                  setBgTick((n) => n + 1);
+                }}
+              >
+                Clear background
+              </Button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -1134,7 +1457,7 @@ export function CadWorkspace({
         />
       </div>
       {draftPts.length > 0 && (
-        <div className="mt-1 flex gap-2 items-center text-xs text-muted">
+        <div className="mt-1 flex gap-2 items-center text-xs text-muted flex-wrap">
           <span>Polyline: {draftPts.length} pts — double-click or Enter to finish</span>
           <Button size="sm" variant="secondary" onClick={() => commitPolyline()}>
             Finish line
@@ -1148,8 +1471,7 @@ export function CadWorkspace({
   );
 
   return (
-    <div className="flex flex-col gap-2 min-h-0 flex-1">
-      {/* Command bar */}
+    <div className="flex flex-col gap-2 min-h-0 flex-1 relative">
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-surface px-2 py-1.5 card-elevated">
         <div className="min-w-0 flex-1">
           <div className="text-[10px] text-subtle truncate">
@@ -1164,7 +1486,11 @@ export function CadWorkspace({
         <IconBtn label="Redo" onClick={() => redo()}>
           <Redo2 className="size-4" />
         </IconBtn>
-        <IconBtn label="Select" onClick={() => setActiveTool("select")} active={activeTool === "select"}>
+        <IconBtn
+          label="Select"
+          onClick={() => setActiveTool("select")}
+          active={activeTool === "select"}
+        >
           <MousePointer2 className="size-4" />
         </IconBtn>
         <IconBtn label="Delete" onClick={() => removeSelected()}>
@@ -1176,7 +1502,7 @@ export function CadWorkspace({
         <IconBtn label="Zoom in" onClick={() => setScale((s) => Math.min(1.8, s + 0.15))}>
           <ZoomIn className="size-4" />
         </IconBtn>
-        <IconBtn label="Zoom out" onClick={() => setScale((s) => Math.max(0.6, s - 0.15))}>
+        <IconBtn label="Zoom out" onClick={() => setScale((s) => Math.max(0.55, s - 0.15))}>
           <ZoomOut className="size-4" />
         </IconBtn>
         <IconBtn label="Fit" onClick={() => setScale(1)}>
@@ -1195,6 +1521,16 @@ export function CadWorkspace({
         >
           Units: {units}
         </button>
+        <button
+          type="button"
+          className={cn(
+            "text-[10px] font-bold px-2 py-1.5 rounded-md border min-h-9",
+            showRadius ? "border-primary text-primary bg-primary/10" : "border-border",
+          )}
+          onClick={() => setShowRadius((v) => !v)}
+        >
+          Radius
+        </button>
         <IconBtn label="Export PNG" onClick={exportPng}>
           <Download className="size-4" />
         </IconBtn>
@@ -1204,14 +1540,7 @@ export function CadWorkspace({
         <Button size="sm" variant="secondary" onClick={printPlan}>
           Print/PDF
         </Button>
-        <IconBtn
-          label="Help"
-          onClick={() =>
-            setToast(
-              "V=Select · Del=Delete · Ctrl+Z Undo · Esc cancel · Double-click finish polyline",
-            )
-          }
-        >
+        <IconBtn label="Help" onClick={() => setHelpOpen(true)}>
           <HelpCircle className="size-4" />
         </IconBtn>
         <Button size="sm" onClick={() => submit()}>
@@ -1219,7 +1548,6 @@ export function CadWorkspace({
         </Button>
       </div>
 
-      {/* Mobile tabs */}
       <div className="flex lg:hidden gap-1">
         {(["tools", "plan", "props"] as const).map((t) => (
           <button
@@ -1233,16 +1561,15 @@ export function CadWorkspace({
                 : "border-border text-muted",
             )}
           >
-            {t}
+            {t === "tools" ? "Catalogue" : t}
           </button>
         ))}
       </div>
 
-      {/* Main 3-column (desktop) */}
       <div
         className={cn(
           "flex-1 min-h-0 gap-2",
-          compact ? "flex flex-col" : "hidden lg:grid lg:grid-cols-[220px_1fr_240px]",
+          compact ? "flex flex-col" : "hidden lg:grid lg:grid-cols-[240px_1fr_260px]",
           !compact && "lg:flex-1",
         )}
       >
@@ -1255,14 +1582,12 @@ export function CadWorkspace({
         </div>
       </div>
 
-      {/* Mobile body */}
       <div className="lg:hidden flex-1 min-h-0 flex flex-col">
         {mobileTab === "tools" && palette}
         {mobileTab === "plan" && canvasBlock}
         {mobileTab === "props" && propsPanel}
       </div>
 
-      {/* Outcomes strip */}
       {warnCount > 0 && (
         <div className="rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs flex flex-wrap gap-2 items-start">
           <AlertTriangle className="size-4 text-warn shrink-0 mt-0.5" />
@@ -1283,7 +1608,6 @@ export function CadWorkspace({
         </div>
       )}
 
-      {/* Status bar */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-[11px] text-muted">
         <span>
           Cursor:{" "}
@@ -1292,7 +1616,7 @@ export function CadWorkspace({
           </strong>
         </span>
         <span>
-          Scale: <strong className="text-fg">1:{Math.round(1 / scale)}</strong>
+          Tool: <strong className="text-fg">{toolDef?.label ?? activeTool}</strong>
         </span>
         <span>
           Snap: <strong className="text-fg">{snapOn ? "ON" : "OFF"}</strong>
@@ -1320,6 +1644,62 @@ export function CadWorkspace({
               : "—"}
         </span>
       </div>
+
+      {helpOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-fg/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="CAD help"
+        >
+          <div className="w-full max-w-lg rounded-xl border border-border bg-surface p-4 shadow-lg max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-bold text-fg">Site planner help</h3>
+              <button
+                type="button"
+                className="size-9 inline-flex items-center justify-center rounded-md border border-border"
+                onClick={() => setHelpOpen(false)}
+                aria-label="Close help"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <p className="text-xs text-muted mb-3 leading-relaxed">
+              Draw boundaries and routes with polylines (click points, Enter or double-click
+              to finish). Place bases and excavations with two-click rectangles. Signs and
+              catalogue items are single-click stamps. Critical spatial failures block a
+              clean pass.
+            </p>
+            <div className="text-xs font-bold text-fg mb-1">Keyboard shortcuts</div>
+            <ul className="space-y-1 mb-3">
+              {CAD_SHORTCUTS.map((s) => (
+                <li
+                  key={s.key}
+                  className="flex justify-between gap-3 text-xs border-b border-border/60 py-1"
+                >
+                  <kbd className="font-mono font-bold text-fg">{s.key}</kbd>
+                  <span className="text-muted text-right">{s.action}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[11px] text-subtle leading-relaxed">
+              Temporary works design referrals open{" "}
+              <a
+                href={TW_DESIGN_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary font-semibold"
+              >
+                temporaryworksconsulting.com
+              </a>
+              . This is an educational planner — not a structural design tool.
+            </p>
+            <Button className="mt-3 w-full" onClick={() => setHelpOpen(false)}>
+              Got it
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1343,7 +1723,6 @@ function drawItem(
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
-    // ticks
     ctx.beginPath();
     ctx.moveTo(x1, y1 - 6);
     ctx.lineTo(x1, y1 + 6);
@@ -1369,7 +1748,25 @@ function drawItem(
     const width = (item.routeWidth ?? 2) * CELL * 0.35;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.strokeStyle = item.toolId === "ped-walkway" ? "#ffb020" : item.toolId === "emergency-route" ? "#ff5a5a" : item.toolId?.includes("hoarding") || item.toolId === "site-boundary" || item.toolId === "temp-fence" ? "#5b8fb9" : "#5a6470";
+    const isPed = item.toolId === "ped-walkway";
+    const isEmerg = item.toolId === "emergency-route";
+    const isHoard =
+      item.toolId?.includes("hoarding") ||
+      item.toolId === "site-boundary" ||
+      item.toolId === "temp-fence" ||
+      item.toolId === "heras-fence" ||
+      item.toolId === "public-barrier" ||
+      item.toolId === "security-barrier" ||
+      item.toolId === "solid-screening" ||
+      item.toolId === "edge-protection" ||
+      item.toolId === "exc-edge-prot";
+    ctx.strokeStyle = isPed
+      ? "#ffb020"
+      : isEmerg
+        ? "#ff5a5a"
+        : isHoard
+          ? "#5b8fb9"
+          : "#5a6470";
     ctx.lineWidth = Math.max(3, width);
     ctx.beginPath();
     item.points.forEach((p, i) => {
@@ -1379,6 +1776,20 @@ function drawItem(
       else ctx.lineTo(px, py);
     });
     ctx.stroke();
+    if (item.direction === "one-way" && item.points.length >= 2) {
+      const a = item.points[item.points.length - 2];
+      const b = item.points[item.points.length - 1];
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const bx = b.x * CELL + CELL / 2;
+      const by = b.y * CELL + CELL / 2;
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx - 10 * Math.cos(ang - 0.4), by - 10 * Math.sin(ang - 0.4));
+      ctx.lineTo(bx - 10 * Math.cos(ang + 0.4), by - 10 * Math.sin(ang + 0.4));
+      ctx.closePath();
+      ctx.fill();
+    }
     if (selected) {
       ctx.strokeStyle = "#1d8f6a";
       ctx.lineWidth = 2;
@@ -1408,7 +1819,6 @@ function drawItem(
       const st = ZONE_STYLES[item.zoneCategory];
       ctx.fillStyle = st.fill;
       ctx.fillRect(px, py, w, h);
-      // hatch pattern for a11y
       ctx.strokeStyle = "rgba(15,39,68,0.35)";
       ctx.lineWidth = 1;
       if (st.pattern === "diagonal" || st.pattern === "cross") {
@@ -1435,6 +1845,16 @@ function drawItem(
           ctx.stroke();
         }
       }
+      if (st.pattern === "dots") {
+        for (let y = 6; y < h; y += 8) {
+          for (let x = 6; x < w; x += 8) {
+            ctx.beginPath();
+            ctx.arc(px + x, py + y, 1.2, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(15,39,68,0.35)";
+            ctx.fill();
+          }
+        }
+      }
       ctx.strokeStyle = selected ? "#1d8f6a" : "rgba(15,39,68,0.5)";
       ctx.lineWidth = selected ? 2.5 : 1.5;
       ctx.strokeRect(px + 0.5, py + 0.5, w - 1, h - 1);
@@ -1447,13 +1867,17 @@ function drawItem(
       }
       return;
     }
-    // rect bases / excavations
     const col =
-      item.toolId?.includes("excav") || item.toolId === "trench"
+      item.toolId?.includes("excav") ||
+      item.toolId === "trench" ||
+      item.toolId === "foundation-exc" ||
+      item.toolId === "sump"
         ? "#c49a48"
-        : item.needsTwDesign
-          ? "#8a6cff"
-          : "#5c7a96";
+        : item.toolId === "fuel-base" || item.meta?.fuel
+          ? "#e04b4b"
+          : item.needsTwDesign
+            ? "#8a6cff"
+            : "#5c7a96";
     const body = ctx.createLinearGradient(px, py, px, py + h);
     body.addColorStop(0, shade(col, 30));
     body.addColorStop(1, shade(col, -20));
@@ -1463,6 +1887,11 @@ function drawItem(
     ctx.strokeStyle = selected ? "#1d8f6a" : "rgba(15,39,68,0.3)";
     ctx.lineWidth = selected ? 2.5 : 1;
     ctx.strokeRect(px + 1, py + 1, w - 2, h - 2);
+    if (item.locked) {
+      ctx.fillStyle = "rgba(15,39,68,0.5)";
+      ctx.font = `700 ${Math.max(9, 10 * scale)}px system-ui`;
+      ctx.fillText("L", px + w - 14, py + 12);
+    }
     ctx.fillStyle = "#0f2744";
     ctx.font = `700 ${Math.max(9, 10 * scale)}px system-ui`;
     ctx.fillText(item.label || item.toolId || "", px + 4, py + 14);
@@ -1473,10 +1902,11 @@ function drawItem(
     return;
   }
 
-  // stamp / sign / note
   const t = getPlaceable(item.typeId);
-  const w = (item.w ?? (item.rot === 90 || item.rot === 270 ? t?.h : t?.w) ?? 2) * CELL;
-  const h = (item.h ?? (item.rot === 90 || item.rot === 270 ? t?.w : t?.h) ?? 2) * CELL;
+  const w =
+    (item.w ?? (item.rot === 90 || item.rot === 270 ? t?.h : t?.w) ?? 2) * CELL;
+  const h =
+    (item.h ?? (item.rot === 90 || item.rot === 270 ? t?.w : t?.h) ?? 2) * CELL;
   const px = item.x * CELL;
   const py = item.y * CELL;
   const color = t?.color ?? (item.kind === "sign" ? "#ff9f1a" : "#6b8cae");
@@ -1500,7 +1930,7 @@ function drawItem(
   ctx.fillStyle = "#0f2744";
   ctx.textAlign = "center";
   ctx.font = `bold ${Math.max(11, 12 * scale)}px system-ui`;
-  ctx.fillText(t?.icon ?? "■", px + w / 2, py + h / 2 - 4);
+  ctx.fillText(t?.icon ?? (item.kind === "sign" ? "!" : "■"), px + w / 2, py + h / 2 - 4);
   ctx.font = `600 ${Math.max(7, 8 * scale)}px system-ui`;
   const name = (item.label || t?.name || item.toolId || "").slice(0, 14);
   ctx.fillText(name, px + w / 2, py + h / 2 + 10);

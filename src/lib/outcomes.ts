@@ -39,6 +39,15 @@ export interface ItemBounds {
   meta?: PlacedItem["meta"];
 }
 
+const WELFARE_STAMPS = new Set([
+  "stamp-office",
+  "stamp-canteen",
+  "stamp-toilets",
+  "stamp-drying",
+  "stamp-first-aid",
+  "stamp-induction",
+]);
+
 function boundsOf(item: PlacedItem): ItemBounds {
   const t = item.typeId ? getPlaceable(item.typeId) : undefined;
   const w = item.w ?? (item.rot === 90 ? (t?.h ?? 2) : (t?.w ?? 2));
@@ -105,12 +114,20 @@ function isWelfare(b: ItemBounds) {
     b.typeId === "induction" ||
     b.typeId === "first-aid" ||
     b.zoneCategory === "welfare" ||
-    b.toolId === "welfare-base"
+    b.toolId === "welfare-base" ||
+    b.toolId === "office-base" ||
+    (!!b.toolId && WELFARE_STAMPS.has(b.toolId))
   );
 }
 
 function isCrane(b: ItemBounds) {
-  return b.typeId === "crane" || b.toolId === "crane-base";
+  return (
+    b.typeId === "crane" ||
+    b.toolId === "crane-base" ||
+    b.toolId === "plant-mobile-crane" ||
+    b.toolId === "plant-tower-crane" ||
+    b.toolId === "outrigger-area"
+  );
 }
 
 function isExcavation(b: ItemBounds) {
@@ -119,6 +136,8 @@ function isExcavation(b: ItemBounds) {
     b.toolId === "trench" ||
     b.toolId === "trench-box" ||
     b.toolId === "basement-exc" ||
+    b.toolId === "foundation-exc" ||
+    b.toolId === "sheet-frame" ||
     b.zoneCategory === "excavation"
   );
 }
@@ -143,6 +162,41 @@ function isVehicle(b: ItemBounds) {
   );
 }
 
+function isFuel(b: ItemBounds) {
+  const tool = getCadTool(b.toolId);
+  return (
+    tool?.isFuel === true ||
+    b.toolId === "fuel-base" ||
+    b.toolId === "stamp-fuel" ||
+    b.meta?.fuel === true
+  );
+}
+
+function isIgnition(b: ItemBounds) {
+  const tool = getCadTool(b.toolId);
+  return (
+    tool?.isIgnition === true ||
+    b.toolId === "generator-base" ||
+    b.typeId === "fire-point" ||
+    b.toolId === "stamp-fire" ||
+    b.toolId === "sign-fire"
+  );
+}
+
+function isHoarding(b: ItemBounds) {
+  return (
+    b.typeId === "hoarding" ||
+    b.toolId === "timber-hoarding" ||
+    b.toolId === "steel-hoarding" ||
+    b.toolId === "temp-fence" ||
+    b.toolId === "heras-fence" ||
+    b.toolId === "solid-screening" ||
+    b.toolId === "public-barrier" ||
+    b.toolId === "security-barrier" ||
+    b.toolId === "site-boundary"
+  );
+}
+
 export function evaluateOutcomes(items: PlacedItem[]): PlanningOutcome[] {
   const outs: PlanningOutcome[] = [];
   const bs = items.filter((i) => i.kind !== "dimension").map(boundsOf);
@@ -156,7 +210,9 @@ export function evaluateOutcomes(items: PlacedItem[]): PlanningOutcome[] {
       b.typeId === "plant-park" ||
       b.typeId === "crane" ||
       b.toolId === "working-platform" ||
-      b.toolId === "crane-base",
+      b.toolId === "crane-base" ||
+      (typeof b.toolId === "string" && b.toolId.startsWith("plant-")) ||
+      b.toolId === "plant-parking",
   );
   const ped = bs.filter(isPed);
   const veh = bs.filter(isVehicle);
@@ -167,24 +223,38 @@ export function evaluateOutcomes(items: PlacedItem[]): PlanningOutcome[] {
       b.zoneCategory === "emergency-access" ||
       b.zoneCategory === "fire-route",
   );
-  const assembly = bs.filter((b) => b.typeId === "assembly");
-  const fire = bs.filter((b) => b.typeId === "fire-point");
-  const storage = bs.filter(
-    (b) => b.typeId === "storage" || b.toolId === "laydown" || b.typeId === "compound",
-  );
-  const hoarding = bs.filter(
+  const assembly = bs.filter(
     (b) =>
-      b.typeId === "hoarding" ||
-      b.toolId === "timber-hoarding" ||
-      b.toolId === "steel-hoarding" ||
-      b.toolId === "temp-fence" ||
-      b.toolId === "site-boundary",
+      b.typeId === "assembly" ||
+      b.toolId === "stamp-assembly" ||
+      b.toolId === "sign-assembly",
   );
-  const edgeProt = bs.filter((b) => b.toolId === "exc-edge-prot");
+  const fire = bs.filter(
+    (b) =>
+      b.typeId === "fire-point" ||
+      b.toolId === "stamp-fire" ||
+      b.toolId === "sign-fire",
+  );
+  const storage = bs.filter(
+    (b) =>
+      b.typeId === "storage" ||
+      b.toolId === "laydown" ||
+      b.typeId === "compound" ||
+      b.toolId === "storage-base",
+  );
+  const hoarding = bs.filter(isHoarding);
+  const edgeProt = bs.filter(
+    (b) => b.toolId === "exc-edge-prot" || b.toolId === "edge-protection",
+  );
+  const accessLadder = bs.filter((b) => b.toolId === "access-ladder");
+  const fuels = bs.filter(isFuel);
+  const ignitions = bs.filter(isIgnition);
+  const reversing = bs.filter((b) => b.toolId === "reversing-area");
+  const washout = bs.filter((b) => b.toolId === "washout");
   const twItems = bs.filter(
     (b) =>
       b.needsTwDesign ||
-      !!getCadTool(b.toolId as never)?.needsTwDesign ||
+      !!getCadTool(b.toolId)?.needsTwDesign ||
       b.typeId === "crane" ||
       b.typeId === "scaffold" ||
       b.typeId === "propping" ||
@@ -204,6 +274,20 @@ export function evaluateOutcomes(items: PlacedItem[]): PlanningOutcome[] {
           immediate: true,
           itemIds: [c.id, w.id],
           requiresTutorReview: true,
+        });
+      }
+    }
+    for (const a of assembly) {
+      if (dist(c, a) < radius * 0.6) {
+        outs.push({
+          id: `unsafe-crane-assembly-${c.id}-${a.id}`,
+          severity: "unsafe",
+          title: "Assembly point too close to lifting zone",
+          detail:
+            "Muster points must remain clear of crane operating envelopes and plant exclusion zones.",
+          domains: ["safety"],
+          immediate: true,
+          itemIds: [c.id, a.id],
         });
       }
     }
@@ -249,7 +333,7 @@ export function evaluateOutcomes(items: PlacedItem[]): PlanningOutcome[] {
   }
 
   for (const e of emerg) {
-    for (const pl of [...plant, ...storage]) {
+    for (const pl of [...plant, ...storage, ...fuels]) {
       if (overlaps(e, pl, 0)) {
         outs.push({
           id: `crit-emerg-block-${e.id}-${pl.id}`,
@@ -273,9 +357,11 @@ export function evaluateOutcomes(items: PlacedItem[]): PlanningOutcome[] {
       const hasSupport =
         ex.meta?.support === true ||
         ex.toolId === "trench-box" ||
+        ex.toolId === "sheet-frame" ||
         items.some(
           (i) => i.typeId === "exc-support" && dist(boundsOf(i), ex) < 10,
         );
+      const hasAccess = accessLadder.some((a) => dist(a, ex) < 10);
       if (!protectedOk) {
         outs.push({
           id: `crit-exc-edge-${ex.id}`,
@@ -301,6 +387,18 @@ export function evaluateOutcomes(items: PlacedItem[]): PlanningOutcome[] {
           itemIds: [ex.id],
         });
       }
+      if (!hasAccess && depth >= 1.2) {
+        outs.push({
+          id: `poor-exc-access-${ex.id}`,
+          severity: "poor",
+          title: "Excavation access/egress not shown",
+          detail:
+            "Show safe means of access/egress (ladder, ramp or stair tower).",
+          domains: ["safety"],
+          immediate: true,
+          itemIds: [ex.id],
+        });
+      }
     }
     for (const s of spoil) {
       if (dist(s, ex) < 2) {
@@ -316,6 +414,67 @@ export function evaluateOutcomes(items: PlacedItem[]): PlanningOutcome[] {
         });
       }
     }
+    for (const pl of plant) {
+      if (dist(pl, ex) < 2) {
+        outs.push({
+          id: `unsafe-plant-edge-${ex.id}-${pl.id}`,
+          severity: "unsafe",
+          title: "Plant too close to excavation edge",
+          detail:
+            "Heavy plant near an open edge increases surcharge and collapse risk. Set exclusion zones.",
+          domains: ["safety"],
+          immediate: true,
+          itemIds: [ex.id, pl.id],
+        });
+      }
+    }
+    for (const v of veh) {
+      if (overlaps(v, ex, 0)) {
+        outs.push({
+          id: `crit-route-exc-${ex.id}-${v.id}`,
+          severity: "critical",
+          title: "Vehicle route crosses excavation without control",
+          detail:
+            "Do not run haul routes through open excavations without designed temporary crossings and edge protection.",
+          domains: ["safety", "programme"],
+          immediate: true,
+          itemIds: [ex.id, v.id],
+          requiresTutorReview: true,
+        });
+      }
+    }
+  }
+
+  for (const f of fuels) {
+    for (const ig of ignitions) {
+      if (f.id !== ig.id && dist(f, ig) < 6) {
+        outs.push({
+          id: `crit-fuel-ignition-${f.id}-${ig.id}`,
+          severity: "critical",
+          title: "Fuel storage near ignition source",
+          detail:
+            "Separate fuel stores from generators, hot works and fire points with bunding, distance and controls. Critical fire risk.",
+          domains: ["safety", "environment"],
+          immediate: true,
+          itemIds: [f.id, ig.id],
+          requiresTutorReview: true,
+        });
+      }
+    }
+    for (const w of washout) {
+      if (dist(f, w) < 4) {
+        outs.push({
+          id: `poor-fuel-washout-${f.id}-${w.id}`,
+          severity: "poor",
+          title: "Fuel near washout / drainage risk",
+          detail:
+            "Protect drains and washout points from hydrocarbon pollution with bunding and spill kits.",
+          domains: ["environment", "quality"],
+          immediate: true,
+          itemIds: [f.id, w.id],
+        });
+      }
+    }
   }
 
   if (hoarding.length < 2) {
@@ -327,6 +486,19 @@ export function evaluateOutcomes(items: PlacedItem[]): PlanningOutcome[] {
         "Draw continuous hoarding/boundary and controlled gates for public interface (Reg 18).",
       domains: ["safety", "quality"],
       immediate: true,
+    });
+  }
+
+  if (hoarding.length === 0 && welfare.length > 0) {
+    outs.push({
+      id: "crit-no-public-protection",
+      severity: "critical",
+      title: "No public protection with occupied site establishment",
+      detail:
+        "Providing no public protection while establishing welfare is a critical failure for Reg 18 site security and public safety.",
+      domains: ["safety", "quality"],
+      immediate: true,
+      requiresTutorReview: true,
     });
   }
 
@@ -368,7 +540,8 @@ export function evaluateOutcomes(items: PlacedItem[]): PlanningOutcome[] {
   }
   if (
     veh.some((v) => v.toolId === "one-way") &&
-    bs.some((b) => b.typeId === "banksman")
+    (bs.some((b) => b.typeId === "banksman") ||
+      bs.some((b) => b.toolId === "sign-banksman"))
   ) {
     outs.push({
       id: "good-traffic",
@@ -377,6 +550,54 @@ export function evaluateOutcomes(items: PlacedItem[]): PlanningOutcome[] {
       detail:
         "One-way flow with banksman control improves delivery safety and programme certainty.",
       domains: ["safety", "programme"],
+      immediate: false,
+    });
+  }
+
+  if (reversing.length >= 2 && !veh.some((v) => v.toolId === "one-way")) {
+    outs.push({
+      id: "delayed-reversing",
+      severity: "poor",
+      title: "Programme risk: excessive reversing",
+      detail:
+        "Multiple reversing areas without one-way flow often cause delivery delay, banksman overload and near-miss trends later in the project.",
+      domains: ["programme", "safety", "cost"],
+      immediate: false,
+    });
+  }
+  if (veh.length && !ped.length) {
+    outs.push({
+      id: "delayed-ped-missing",
+      severity: "unsafe",
+      title: "Workforce confidence risk: no pedestrian routes",
+      detail:
+        "Missing walkways typically surface as near misses and stop-work interventions during peak logistics.",
+      domains: ["safety", "programme", "quality"],
+      immediate: false,
+    });
+  }
+  if (
+    washout.length === 0 &&
+    items.some((i) => i.toolId === "plant-formwork" || i.typeId === "formwork")
+  ) {
+    outs.push({
+      id: "delayed-env-washout",
+      severity: "poor",
+      title: "Environmental complaint risk: no washout",
+      detail:
+        "Concrete operations without a designated washout raise pollution and enforcement risk mid-programme.",
+      domains: ["environment", "cost", "quality"],
+      immediate: false,
+    });
+  }
+  if (hoarding.length >= 4 && ped.length && emerg.length && welfare.length >= 2) {
+    outs.push({
+      id: "outstanding-cpp",
+      severity: "outstanding",
+      title: "Robust construction phase plan layout",
+      detail:
+        "Public protection, segregation, welfare and emergency access form a coherent site system.",
+      domains: ["safety", "quality", "programme"],
       immediate: false,
     });
   }
@@ -399,24 +620,38 @@ export function sitePlanCompleteness(items: PlacedItem[]): number {
       (i) =>
         i.typeId === "hoarding" ||
         i.toolId?.includes("hoarding") ||
-        i.toolId === "site-boundary",
+        i.toolId === "site-boundary" ||
+        i.toolId === "heras-fence" ||
+        i.toolId === "public-barrier",
     ),
     items.some((i) => i.typeId === "gate" || i.toolId?.includes("gate")),
     items.some(
-      (i) => i.typeId?.startsWith("welfare") || i.toolId === "welfare-base",
+      (i) =>
+        i.typeId?.startsWith("welfare") ||
+        i.toolId === "welfare-base" ||
+        (typeof i.toolId === "string" && i.toolId.startsWith("stamp-")),
     ),
     items.some((i) => i.typeId === "ped-route" || i.toolId === "ped-walkway"),
     items.some(
       (i) =>
         i.typeId === "vehicle-route" ||
         i.toolId === "temp-road" ||
-        i.toolId === "two-way",
+        i.toolId === "two-way" ||
+        i.toolId === "haul-road",
     ),
-    items.some((i) => i.typeId === "assembly" || i.toolId === "sign-assembly"),
-    items.some((i) => i.typeId === "fire-point" || i.toolId === "sign-fire"),
     items.some(
-      (i) => i.typeId === "emerg-route" || i.toolId === "emergency-route",
+      (i) =>
+        i.typeId === "assembly" ||
+        i.toolId === "sign-assembly" ||
+        i.toolId === "stamp-assembly",
     ),
+    items.some(
+      (i) =>
+        i.typeId === "fire-point" ||
+        i.toolId === "sign-fire" ||
+        i.toolId === "stamp-fire",
+    ),
+    items.some((i) => i.typeId === "emerg-route" || i.toolId === "emergency-route"),
     items.some((i) => i.kind === "dimension"),
     items.some((i) => !!i.justification && i.justification.length > 20),
   ];
