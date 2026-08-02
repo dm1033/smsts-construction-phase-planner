@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   getScenario,
   PHASES,
@@ -15,6 +15,12 @@ import {
   Phase4Panel,
   PhaseTabs,
 } from "@/components/PhasePanels";
+import {
+  CoachTips,
+  DemoWalkthrough,
+  HomeDemoCards,
+  HowToUsePanel,
+} from "@/components/DemoGuide";
 import {
   Building2,
   HardHat,
@@ -37,6 +43,23 @@ function HomeScreen() {
   const startScenario = useGameStore((s) => s.startScenario);
   const demoMode = useGameStore((s) => s.demoMode);
   const setDemoMode = useGameStore((s) => s.setDemoMode);
+  const [demoOpen, setDemoOpen] = useState(false);
+  const [howToOpen, setHowToOpen] = useState(false);
+
+  function startGuidedPractice() {
+    setDemoMode(true);
+    try {
+      sessionStorage.setItem("cdm-coach-tips", "1");
+    } catch {
+      /* ignore */
+    }
+    startScenario("urban");
+    // brief delay so startScenario applies, then enter play from briefing via beginPlay
+    // User still sees briefing — better UX: go to briefing with toast
+    useGameStore.getState().setToast(
+      "Guided practice: Training timer on · coaching tips enabled after you enter site",
+    );
+  }
 
   return (
     <div className="min-h-dvh">
@@ -73,6 +96,12 @@ function HomeScreen() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-8 space-y-8">
+        <HomeDemoCards
+          onOpenWalkthrough={() => setDemoOpen(true)}
+          onOpenHowTo={() => setHowToOpen(true)}
+          onStartPractice={startGuidedPractice}
+        />
+
         <section className="grid sm:grid-cols-3 gap-3">
           {[
             {
@@ -165,6 +194,17 @@ function HomeScreen() {
           formal Construction Phase Plan or Temporary Works design.
         </section>
       </main>
+
+      <DemoWalkthrough
+        open={demoOpen}
+        onClose={() => setDemoOpen(false)}
+        onStartPractice={() => {
+          setDemoOpen(false);
+          startGuidedPractice();
+        }}
+      />
+      <HowToUsePanel open={howToOpen} onClose={() => setHowToOpen(false)} />
+      <ToastBanner />
     </div>
   );
 }
@@ -220,6 +260,14 @@ function BriefingScreen() {
             ))}
           </ol>
 
+          <div className="mt-6 rounded-xl border border-border bg-surface-2 p-4 text-sm text-muted leading-relaxed">
+            <strong className="text-fg">How this run works:</strong> establish
+            the site with CAD tools, write RAMS, complete the construction phase
+            layout, then handle two injected emergencies. Pass mark 80%. Critical
+            spatial failures (e.g. welfare under a crane radius) block a clean
+            pass until fixed.
+          </div>
+
           <div className="mt-8 flex flex-col sm:flex-row gap-3">
             <Button size="lg" onClick={() => beginPlay()}>
               Enter site · start clock
@@ -230,6 +278,7 @@ function BriefingScreen() {
           </div>
         </Card>
       </div>
+      <ToastBanner />
     </div>
   );
 }
@@ -258,6 +307,16 @@ function PlayScreen() {
   const submit = useGameStore((s) => s.submit);
   const reset = useGameStore((s) => s.reset);
   const now = useGameStore((s) => s.now);
+  const demoMode = useGameStore((s) => s.demoMode);
+  const [coachOn, setCoachOn] = useState(false);
+
+  useEffect(() => {
+    try {
+      setCoachOn(sessionStorage.getItem("cdm-coach-tips") === "1" || demoMode);
+    } catch {
+      setCoachOn(demoMode);
+    }
+  }, [demoMode]);
 
   useEffect(() => {
     const id = window.setInterval(() => tick(), 1000);
@@ -297,6 +356,21 @@ function PlayScreen() {
             <Timer className="size-3.5" />
             {formatTime(rem)}
           </div>
+          <Button
+            size="sm"
+            variant={coachOn ? "secondary" : "ghost"}
+            onClick={() => {
+              const next = !coachOn;
+              setCoachOn(next);
+              try {
+                sessionStorage.setItem("cdm-coach-tips", next ? "1" : "0");
+              } catch {
+                /* ignore */
+              }
+            }}
+          >
+            Coach
+          </Button>
           <Button size="sm" variant="secondary" onClick={() => submit()}>
             Submit early
           </Button>
@@ -312,7 +386,8 @@ function PlayScreen() {
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-[1600px] px-3 sm:px-4 py-3 flex flex-col min-h-0">
+      <main className="flex-1 mx-auto w-full max-w-[1600px] px-3 sm:px-4 py-3 flex flex-col min-h-0 gap-3">
+        {coachOn && <CoachTips phase={phase} />}
         {phase === 1 && <Phase1Panel scenario={scenario} />}
         {phase === 2 && <Phase2Panel scenario={scenario} />}
         {phase === 3 && <Phase3Panel scenario={scenario} />}
@@ -451,34 +526,19 @@ function ReportScreen() {
           </Card>
         )}
 
-        <Card className="mt-4 p-4">
-          <h2 className="font-semibold text-fg mb-3">
-            Part 4 regulation coverage
-          </h2>
-          <div className="grid sm:grid-cols-2 gap-1.5 max-h-72 overflow-y-auto">
-            {score.regStatus.map((r) => (
-              <div
-                key={r.n}
-                className={`text-xs rounded-md border px-2 py-1.5 ${
-                  r.met
-                    ? "border-success/25 bg-success/10 text-fg"
-                    : "border-border bg-surface-2 text-muted"
-                }`}
-              >
-                <span className="font-semibold">Reg {r.n}</span> · {r.title}
-                <div className="text-[10px] text-subtle mt-0.5">{r.note}</div>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        <div className="flex flex-wrap gap-2 mt-6">
-          <Button onClick={() => setScreen("play")}>Review plan</Button>
+        <div className="mt-6 flex flex-wrap gap-3 justify-center">
+          <Button onClick={() => setScreen("play")}>Return to plan</Button>
           <Button variant="secondary" onClick={() => reset()}>
             New scenario
           </Button>
         </div>
+
+        <p className="mt-6 text-center text-xs text-subtle leading-relaxed max-w-lg mx-auto">
+          Educational simulation only. Does not replace a formal Construction
+          Phase Plan, Temporary Works design or statutory duties under CDM 2015.
+        </p>
       </div>
+      <ToastBanner />
     </div>
   );
 }
